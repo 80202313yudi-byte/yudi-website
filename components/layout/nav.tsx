@@ -1,20 +1,14 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import { motion } from "motion/react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useRef, useSyncExternalStore, type ReactNode } from "react";
 
-import { useReducedMotion } from "@/lib/motion";
+import { useNavLens } from "./use-nav-lens";
+import styles from "./nav.module.css";
+
 type NavItem = {
   label: string;
   href: string;
@@ -110,6 +104,9 @@ function NavThemeToggle(): ReactNode {
   const isDark = mounted && resolvedTheme === "dark";
 
   const toggleTheme = (event: React.MouseEvent<HTMLButtonElement>): void => {
+    const root = document.documentElement;
+    if (root.dataset.themeAnim) return;
+
     const next = isDark ? "light" : "dark";
 
     const prefersReducedMotion =
@@ -139,7 +136,6 @@ function NavThemeToggle(): ReactNode {
         ) * pixelRatio
       ) / pixelRatio;
 
-    const root = document.documentElement;
     root.style.setProperty("--theme-cx", `${cx}px`);
     root.style.setProperty("--theme-cy", `${cy}px`);
     root.style.setProperty("--theme-r", `${radius}px`);
@@ -217,7 +213,7 @@ function NavThemeToggle(): ReactNode {
           : "切换主题"
       }
       aria-pressed={mounted ? isDark : undefined}
-      className="focus-ring relative inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-background ring-1 ring-foreground/8 transition-colors"
+      className={`focus-ring ${styles.theme}`}
     >
       <span aria-hidden="true" className="relative h-4 w-4">
         <Sun
@@ -239,16 +235,45 @@ function NavThemeToggle(): ReactNode {
   );
 }
 
+function PageLinks({ activeIndex }: { activeIndex: number }): ReactNode {
+  const root = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
+  const lens = useNavLens(activeIndex, root, pill);
+
+  return (
+    <div
+      ref={root}
+      className={`${styles.pages} text-sm font-medium`}
+      onClickCapture={lens.guardClick}
+    >
+      <span
+        ref={pill}
+        aria-hidden="true"
+        className={styles.pill}
+        style={{
+          transform: `translateX(var(--drag-x, ${Math.max(0, activeIndex) * 100}%))`,
+          visibility: activeIndex < 0 ? "hidden" : "visible",
+        }}
+      />
+      {NAV_ITEMS.map((item, index) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          draggable={false}
+          onNavigate={() => lens.select(index)}
+          onPointerDown={(event) => lens.press(event, index)}
+          aria-current={index === activeIndex ? "page" : undefined}
+          className={`focus-ring ${styles.link}`}
+        >
+          {item.label}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 export function Nav(): ReactNode {
   const pathname = usePathname();
-  const prefersReducedMotion = useReducedMotion();
-  const listRef = useRef<HTMLUListElement>(null);
-  const itemRefs = useRef<Array<HTMLLIElement | null>>([]);
-  const [pillRect, setPillRect] = useState<{
-    x: number;
-    width: number;
-  } | null>(null);
-  const [hasMeasured, setHasMeasured] = useState(false);
 
   const activeIndex = NAV_ITEMS.findIndex((item) =>
     item.href === "/"
@@ -256,86 +281,13 @@ export function Nav(): ReactNode {
       : pathname === item.href || pathname.startsWith(`${item.href}/`)
   );
 
-  useLayoutEffect(() => {
-    const id = requestAnimationFrame(() => {
-      const list = listRef.current;
-      const activeEl =
-        activeIndex >= 0 ? itemRefs.current[activeIndex] : null;
-      if (!list || !activeEl) {
-        setPillRect(null);
-        return;
-      }
-      const listRect = list.getBoundingClientRect();
-      const itemRect = activeEl.getBoundingClientRect();
-      setPillRect({
-        x: itemRect.left - listRect.left,
-        width: itemRect.width,
-      });
-    });
-
-    return () => cancelAnimationFrame(id);
-  }, [activeIndex, pathname]);
-
-  useEffect(() => {
-    if (!pillRect) return;
-    const id = requestAnimationFrame(() => setHasMeasured(true));
-    return () => cancelAnimationFrame(id);
-  }, [pillRect]);
-
   return (
     <nav
       aria-label="主导航"
-      className="fixed left-1/2 top-6 z-50 -translate-x-1/2"
+      className={`fixed left-1/2 top-6 z-50 -translate-x-1/2 ${styles.nav}`}
     >
-      <div className="flex items-center gap-1 rounded-full bg-background p-1.5 shadow-sm border border-foreground/8">
-        <ul ref={listRef} className="relative flex items-center gap-1">
-          {pillRect && (
-            <motion.span
-              aria-hidden="true"
-              initial={false}
-              animate={{ x: pillRect.x, width: pillRect.width }}
-              transition={
-                prefersReducedMotion
-                  ? { duration: 0 }
-                  : hasMeasured
-                    ? { type: "spring", stiffness: 380, damping: 32 }
-                    : { duration: 0 }
-              }
-              style={{ left: 0, top: 0, bottom: 0 }}
-              className="absolute rounded-full bg-brand-soft ring-1 ring-brand-line"
-            />
-          )}
-          {NAV_ITEMS.map((item, index) => {
-            const isActive = index === activeIndex;
-            return (
-              <li
-                key={item.href}
-                ref={(el) => {
-                  itemRefs.current[index] = el;
-                }}
-                className="relative"
-              >
-                <Link
-                  href={item.href}
-                  aria-current={isActive ? "page" : undefined}
-                  className="focus-ring relative inline-flex cursor-pointer items-center justify-center rounded-full px-4 py-1.5 text-sm font-medium transition-colors duration-300"
-                >
-                  <span
-                    className={
-                      isActive
-                        ? "relative z-10 text-brand-strong"
-                        : "relative z-10 text-foreground/60 hover:text-brand-strong"
-                    }
-                  >
-                    {item.label}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-        <NavThemeToggle />
-      </div>
+      <PageLinks activeIndex={activeIndex} />
+      <NavThemeToggle />
     </nav>
   );
 }

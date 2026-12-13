@@ -1,6 +1,6 @@
 # FISHDI Portfolio - Codex Handoff
 
-Last updated: 2026-08-17
+Last updated: 2026-12-14
 
 Read this before modifying the project. Keep it current when architecture,
 content, deployment, routes, assets, dependencies, or known issues change.
@@ -23,6 +23,14 @@ redesign.
 
 - Minimal portfolio language from the React Bits Pro portfolio template
 - Light/dark theme support, centered capsule navigation, generous spacing
+- One centered 238 by 48 px capsule holds three page links and the theme
+  button. A press opens the current selection immediately, whether idle
+  or still moving. A click slides that same lens to the chosen link. After
+  320 ms a long hold on another link previews the press point by sliding
+  there without navigating. Horizontal drag takes over immediately. Letting go
+  selects the nearest link once. Returning to the starting selection or
+  canceling preserves the current route, including a project detail page.
+  The theme button stays in the same capsule but outside the drag area.
 - The theme toggle keeps the source `rbp-portfolio-main` 700ms circular reveal
   from the toggle button using `cubic-bezier(0.22, 1, 0.36, 1)`. Safari keeps
   the template CSS animation. Chrome and Edge 151+ use a transform-only reveal:
@@ -72,6 +80,18 @@ system unless explicitly requested.
 - Lenis
 - OGL
 
+The navigation adapts the MIT-licensed GlassLens motion and horizontal
+refraction from [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass).
+Keep the notice in `public/licenses/liquid-glass.txt`. Real Next.js links
+retain their normal keyboard and modified-click behavior. The canvas is
+decorative. A worker draws it with OGL and WebGL2, using a cached label
+texture. The animation yields to CSS when workers, OffscreenCanvas or WebGL2
+are unavailable, and to a static selection for reduced motion or forced
+colors. Only theme changes should reset the lens, not Lenis scroll classes.
+The link strip captures horizontal drags after 4 CSS px, leaving vertical
+touch scrolling and pinch zoom to the browser. The worker uses separate
+drag and slide springs, keeping velocity on release. No UI SDK or counter.
+
 No environment variables are required for local development.
 
 ## Repository And Deployment
@@ -79,7 +99,8 @@ No environment variables are required for local development.
 - GitHub repository: `https://github.com/80202313yudi-byte/yudi-website`
 - Default branch: `main`
 - Production domain: `https://xn--6kq660n.com/` / `https://于迪.com/`
-- Deployment: GitHub Pages through `.github/workflows/deploy-pages.yml`
+- Deployment: pushes to `main` trigger `.github/workflows/deploy-pages.yml`
+  to build and publish `out/` to GitHub Pages.
 - Static export is enabled in `next.config.ts`
 - Production URLs are generated without trailing slashes. Use `/projects` and
   `/projects/[slug]` rather than `/projects/`.
@@ -94,6 +115,9 @@ npm run lint
 npm run typecheck
 npm run build
 ```
+
+TypeScript excludes the generated `out/` export. Turbopack emits a copy of
+the worker there, which must not be checked as a second source file.
 
 Local preview:
 
@@ -162,6 +186,10 @@ components/hero/portrait-morph.tsx
 components/contact/contact-button.tsx
 components/contact/contact-card.tsx
 components/layout/nav.tsx
+components/layout/nav.module.css
+components/layout/use-nav-lens.ts
+components/layout/nav-lens.worker.ts
+components/layout/nav-lens-shader.ts
 components/projects/project-image-lightbox.tsx
 components/ui/gradual-blur.tsx
 components/ui/no-orphan-text.tsx
@@ -299,6 +327,24 @@ titles, manifest names, and existing theme/background colors remain unchanged.
 
 ## Change Log
 
+- 2026-12-14: Released the approved single-capsule navigation for GitHub
+  Pages, including the first-click fix, continuous drag and the Liquid
+  Glass UI license notice. No changes to page content or routes.
+- 2026-12-13: Fixed missing motion on the first click after a pause. Idle
+  and repeated presses now reuse the same lens; long presses no longer
+  place it directly at the destination.
+- 2026-12-13: Matched the recorded GlassTabs gesture on the three nav links:
+  continuous mouse/touch drag, off-center holds, spring settling on release
+  and cancellation without navigation. Verified on the local static export.
+- 2026-12-13: Replaced the SVG navigation filter with a worker-driven
+  GlassLens adaptation. Added continuous refraction, hold and cancellation
+  feedback, and a CSS fallback. Excluded generated exports from type
+  checking for repeat builds.
+- 2026-12-13: Reunited the theme button and page links in one capsule.
+  Added a sliding liquid selection to the three links only, preserving
+  existing labels, colors, routes and theme reveal.
+- 2026-12-13: Tried a separate theme button with a temporary glass merge
+  in a local preview. Superseded by the single capsule above.
 - 2026-08-17: Refined all avatar icon variants into a light-gray rounded-square
   tile with transparent outer corners, matching the user's browser reference
   while preserving the avatar artwork, labels, and browser/theme background.
