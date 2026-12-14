@@ -3,7 +3,7 @@
 import { RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { useReducedMotion } from "@/lib/motion";
+import { useMediaQuery, useReducedMotion } from "@/lib/motion";
 
 type Tool = {
   label: string;
@@ -36,17 +36,18 @@ type ToolState = {
 
 export function Stack(): ReactNode {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const measureRef = useRef<HTMLDivElement | null>(null);
   const chipRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [resetKey, setResetKey] = useState(0);
-  const prefersReducedMotion = useReducedMotion();
+  const reduced = useReducedMotion();
+  const desktop = useMediaQuery(
+    "(min-width: 48rem) and (hover: hover) and (pointer: fine)"
+  );
+  const [unavailable, setUnavailable] = useState(false);
+  const interactive = desktop && !reduced && !unavailable;
 
   useEffect(() => {
-    if (prefersReducedMotion) return;
-
     const container = containerRef.current;
-    const measure = measureRef.current;
-    if (!container || !measure) return;
+    if (!interactive || !container) return;
 
     let cancelled = false;
     let cleanup: (() => void) | undefined;
@@ -66,11 +67,10 @@ export function Stack(): ReactNode {
         World,
       } = Matter;
 
-      const measureChildren = Array.from(measure.children) as HTMLElement[];
-      const dims = measureChildren.map((el) => {
-        const rect = el.getBoundingClientRect();
-        return { w: Math.max(80, rect.width), h: Math.max(28, rect.height) };
-      });
+      const dims = chipRefs.current.map((chip) => ({
+        w: chip?.offsetWidth ?? 120,
+        h: chip?.offsetHeight ?? 36,
+      }));
 
       let width = container.clientWidth;
       let height = container.clientHeight;
@@ -123,17 +123,18 @@ export function Stack(): ReactNode {
         return { body, width: w, height: h };
       });
 
-      const mouse = Mouse.create(container);
-      const wheelTarget = mouse.element as HTMLElement & {
-        mousewheel?: EventListener;
+      // Matter attaches these listeners directly, but its public types omit them.
+      const mouse = Mouse.create(container) as ReturnType<typeof Mouse.create> &
+        Record<
+          "mousewheel" | "mousedown" | "mousemove" | "mouseup",
+          EventListener
+        >;
+      container.removeEventListener("wheel", mouse.mousewheel);
+      const release = () => {
+        mouse.button = -1;
       };
-      if (wheelTarget.mousewheel) {
-        wheelTarget.removeEventListener("wheel", wheelTarget.mousewheel);
-        wheelTarget.removeEventListener(
-          "DOMMouseScroll",
-          wheelTarget.mousewheel
-        );
-      }
+      window.addEventListener("mouseup", release);
+      window.addEventListener("blur", release);
 
       const mouseConstraint = MouseConstraint.create(engine, {
         mouse,
@@ -153,10 +154,7 @@ export function Stack(): ReactNode {
       });
 
       const runner = Runner.create();
-      Runner.run(runner, engine);
-
-      let raf = 0;
-      const tick = (): void => {
+      Events.on(runner, "afterTick", () => {
         for (let index = 0; index < states.length; index++) {
           const state = states[index];
           const element = chipRefs.current[index];
@@ -166,9 +164,19 @@ export function Stack(): ReactNode {
             y - state.height / 2
           }px, 0) rotate(${state.body.angle}rad)`;
         }
-        raf = requestAnimationFrame(tick);
-      };
-      raf = requestAnimationFrame(tick);
+      });
+
+      let running = false;
+      const visibility = new IntersectionObserver(
+        ([entry]) => {
+          if (!entry || cancelled || running === entry.isIntersecting) return;
+          running = entry.isIntersecting;
+          if (running) Runner.run(runner, engine);
+          else Runner.stop(runner);
+        },
+        { rootMargin: "180px" }
+      );
+      visibility.observe(container);
 
       const onResize = (): void => {
         const nextWidth = container.clientWidth;
@@ -186,6 +194,14 @@ export function Stack(): ReactNode {
           x: nextWidth - WALL_PAD + wallThickness / 2,
           y: nextHeight / 2,
         });
+        for (const { body, width: w } of states) {
+          const inset = WALL_PAD + w / 2;
+          const x = Math.min(
+            Math.max(body.position.x, inset),
+            nextWidth - inset
+          );
+          Body.setPosition(body, { x, y: body.position.y });
+        }
         width = nextWidth;
         height = nextHeight;
       };
@@ -193,71 +209,71 @@ export function Stack(): ReactNode {
       resizeObserver.observe(container);
 
       cleanup = () => {
-        cancelAnimationFrame(raf);
+        visibility.disconnect();
+        window.removeEventListener("mouseup", release);
+        window.removeEventListener("blur", release);
+        container.removeEventListener("mousedown", mouse.mousedown);
+        container.removeEventListener("mousemove", mouse.mousemove);
+        container.removeEventListener("mouseup", mouse.mouseup);
+        container.removeEventListener("touchstart", mouse.mousedown);
+        container.removeEventListener("touchmove", mouse.mousemove);
+        container.removeEventListener("touchend", mouse.mouseup);
+        container.style.cursor = "";
         resizeObserver.disconnect();
         Runner.stop(runner);
         World.clear(world, false);
         Engine.clear(engine);
       };
-    })();
+    })().catch(() => {
+      if (!cancelled) setUnavailable(true);
+    });
 
     return () => {
       cancelled = true;
       cleanup?.();
     };
-  }, [resetKey, prefersReducedMotion]);
+  }, [resetKey, interactive]);
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        <h3 className="text-foreground text-[15px] font-semibold tracking-tight">
-          常用工具
-        </h3>
+        <h3 className="text-foreground text-[15px] font-semibold">常用工具</h3>
       </div>
 
-      <div className="border-foreground/5 bg-foreground/2 dark:bg-foreground/5 relative h-40 overflow-hidden rounded-4xl border sm:h-64">
-        <button
-          type="button"
-          onClick={() => setResetKey((key) => key + 1)}
-          aria-label="重置工具标签布局"
-          className="focus-ring border-foreground/8 bg-background text-foreground/70 hover:text-foreground absolute top-3 right-3 z-20 inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-colors"
-        >
-          <RotateCcw className="h-4 w-4" strokeWidth={2.25} aria-hidden />
-        </button>
-
-        <div
-          ref={measureRef}
-          aria-hidden="true"
-          className="pointer-events-none invisible absolute top-0 left-0 flex flex-wrap gap-2"
-        >
-          {TOOLS.map((tool) => (
-            <ToolPill key={`measure-${tool.label}`} tool={tool} />
-          ))}
-        </div>
-
-        {prefersReducedMotion ? (
-          <div className="flex h-full flex-wrap content-center items-center justify-center gap-2 p-4">
+      <div className="border-foreground/5 bg-foreground/2 dark:bg-foreground/5 relative overflow-hidden rounded-4xl border md:min-h-64">
+        {interactive ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setResetKey((key) => key + 1)}
+              aria-label="重置工具标签布局"
+              title="重置工具标签布局"
+              className="focus-ring border-foreground/8 bg-background text-foreground/70 hover:text-foreground absolute top-3 right-3 z-20 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border transition-colors"
+            >
+              <RotateCcw className="h-4 w-4" strokeWidth={2.25} aria-hidden />
+            </button>
+            <div
+              ref={containerRef}
+              className="absolute inset-0 cursor-grab select-none"
+            >
+              {TOOLS.map((tool, index) => (
+                <div
+                  key={`${resetKey}-${tool.label}`}
+                  ref={(element) => {
+                    chipRefs.current[index] = element;
+                  }}
+                  className="pointer-events-none absolute top-0 left-0 will-change-transform"
+                  style={{ transform: "translate3d(-9999px, -9999px, 0)" }}
+                >
+                  <ToolPill tool={tool} />
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-wrap content-center items-center justify-center gap-2 p-4 md:min-h-64">
             {TOOLS.map((tool) => (
               <ToolPill key={tool.label} tool={tool} />
-            ))}
-          </div>
-        ) : (
-          <div
-            ref={containerRef}
-            className="absolute inset-0 cursor-grab select-none"
-            style={{ touchAction: "none" }}
-          >
-            {TOOLS.map((tool, index) => (
-              <div
-                key={`${resetKey}-${tool.label}`}
-                ref={(element) => {
-                  chipRefs.current[index] = element;
-                }}
-                className="pointer-events-none absolute top-0 left-0 will-change-transform"
-                style={{ transform: "translate3d(-9999px, -9999px, 0)" }}
-              >
-                <ToolPill tool={tool} />
-              </div>
             ))}
           </div>
         )}
@@ -269,7 +285,7 @@ export function Stack(): ReactNode {
 function ToolPill({ tool }: { tool: Tool }): ReactNode {
   return (
     <div
-      className="dark:ring-1 dark:ring-white/15 inline-flex items-center gap-2 p-1 pr-2 text-[15px] font-medium tracking-tight sm:text-[16px]"
+      className="inline-flex items-center gap-2 p-1 pr-2 text-[15px] font-medium tracking-tight sm:text-[16px] dark:ring-1 dark:ring-white/15"
       style={{
         backgroundColor: tool.bg,
         color: tool.fg,
@@ -281,7 +297,7 @@ function ToolPill({ tool }: { tool: Tool }): ReactNode {
         style={{ borderRadius: `${ICON_RADIUS}px` }}
         aria-hidden="true"
       >
-        <span className="text-[12px] font-bold leading-none text-neutral-950">
+        <span className="text-[12px] leading-none font-bold text-neutral-950">
           {tool.short}
         </span>
       </span>

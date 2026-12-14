@@ -88,8 +88,10 @@ const CAPABILITIES: Capability[] = [
 ];
 
 const EASE = [0.22, 1, 0.36, 1] as const;
+const STRIP_CLASS =
+  "capability-strip grid w-full grid-cols-2 items-start justify-center gap-x-4 gap-y-7 px-6 sm:grid-cols-[repeat(3,minmax(0,11rem))] sm:gap-y-10 sm:px-8 min-[72rem]:grid-cols-[repeat(6,minmax(0,11rem))] min-[72rem]:gap-x-2";
 const CARD_CLASS =
-  "capability-card-button focus-ring group relative aspect-[3/4] w-full shrink-0 cursor-pointer overflow-hidden rounded-2xl border-[5px] border-neutral-300/35 bg-white p-1.5 text-left shadow-[0_12px_30px_rgba(10,10,10,0.035)] sm:w-[clamp(8.4rem,14vw,11rem)] dark:border-white/12 dark:bg-neutral-900 dark:shadow-none";
+  "capability-card-button focus-ring group relative block aspect-[3/4] w-full cursor-pointer overflow-hidden rounded-2xl border-[5px] border-neutral-300/35 bg-white p-1.5 text-left shadow-[0_12px_30px_rgba(10,10,10,0.035)] dark:border-white/12 dark:bg-neutral-900 dark:shadow-none";
 const WAKE_OFFSETS = [
   { x: -6, y: -2 },
   { x: -3, y: 3 },
@@ -204,7 +206,7 @@ function CapabilityCardContent({
   capability: Capability;
 }): ReactNode {
   return (
-    <div className="border-foreground/6 bg-background/45 flex h-full flex-col rounded-xl border px-3.5 py-3.5 sm:px-4 sm:py-4">
+    <div className="border-foreground/6 bg-background/45 flex h-full flex-col rounded-xl border p-2 min-[23rem]:p-3 sm:py-4">
       <div className="flex items-center justify-between">
         <span className="text-brand-strong font-mono text-[11px] font-semibold sm:text-xs">
           {capability.number}
@@ -219,19 +221,19 @@ function CapabilityCardContent({
         <CapabilityArtwork kind={capability.kind} />
       </div>
 
-      <div className="border-foreground/8 border-t pt-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="text-foreground text-[17px] font-semibold tracking-tight sm:text-[19px]">
+      <div className="border-foreground/8 border-t pt-2 sm:pt-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-1.5">
+          <p className="text-foreground shrink-0 text-[17px] font-semibold whitespace-nowrap sm:text-[19px]">
             {capability.title}
           </p>
-          <span className="text-foreground/38 hidden text-[9px] tracking-[0.08em] uppercase sm:inline">
+          <span className="text-foreground/60 hidden text-[9px] whitespace-nowrap uppercase sm:inline">
             {capability.english}
           </span>
         </div>
-        <p className="capability-card-summary text-foreground/48 mt-1 hidden min-h-4 text-[11px] leading-4 transition-colors duration-300 lg:block">
+        <p className="capability-card-summary text-foreground/60 mt-1 hidden text-xs leading-[18px] transition-colors duration-300 sm:block">
           {capability.description}
         </p>
-        <p className="capability-card-detail text-foreground/62 mt-1.5 text-[10px] leading-[1.55] sm:text-[11px]">
+        <p className="capability-card-detail text-foreground/70 mt-1.5 text-xs leading-[18px]">
           {capability.detail}
         </p>
       </div>
@@ -368,13 +370,20 @@ export function PolaroidStrip(): ReactNode {
 
   if (!mounted) {
     return (
-      <div aria-hidden="true" className="h-[clamp(17rem,18vw,21rem)] w-full" />
+      <div aria-hidden="true" className={STRIP_CLASS}>
+        {CAPABILITIES.map((card, index) => (
+          <div
+            key={card.kind}
+            className={`aspect-[3/4] ${index >= 4 ? "max-sm:hidden" : ""}`}
+          />
+        ))}
+      </div>
     );
   }
 
   return (
     <div
-      className="capability-strip grid w-full grid-cols-2 items-start justify-center gap-x-4 gap-y-7 px-6 sm:flex sm:flex-wrap sm:gap-x-2 sm:gap-y-10 sm:px-8"
+      className={STRIP_CLASS}
       aria-label="创作能力"
       onPointerEnter={(event) => {
         if (!prefersReducedMotion && event.pointerType !== "touch") {

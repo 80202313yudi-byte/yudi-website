@@ -13,15 +13,16 @@ export const metadata: Metadata = createMetadata({
 
 export default function ProjectsPage(): ReactNode {
   return (
-    <main id="main-content" className="flex flex-1 flex-col">
+    <main id="main-content" tabIndex={-1} className="outline-none flex flex-1 flex-col">
       <section className="mx-auto w-full max-w-275 px-6 pt-44 pb-16 sm:px-10 sm:pt-56 sm:pb-20">
         <FadeIn className="flex flex-col items-center gap-5 text-center">
-          <h1 className="font-cjk-title text-foreground text-[2.75rem] leading-[1.08] font-medium tracking-tight md:text-[3.25rem] lg:text-[3.75rem]">
+          <h1 className="font-cjk-title text-foreground text-[2.75rem] leading-[1.08] font-medium md:text-[3.25rem] lg:text-[3.75rem]">
             全部作品
           </h1>
-          <p className="text-foreground/65 max-w-[33ch] text-[20px] leading-[1.4] tracking-tight sm:text-[22px]">
-            品牌视觉、AI 图像、画册、界面和内容包装，是我持续整理的
-            <span className="whitespace-nowrap">创作方向</span>。
+          <p className="text-foreground/65 max-w-[21em] text-[18px] leading-[29px] text-balance sm:text-[22px] sm:leading-[34px]">
+            <span className="whitespace-nowrap">品牌视觉、AI 图像、</span>
+            <span className="whitespace-nowrap">画册、界面和内容包装，</span>
+            <span className="block">是我持续整理的创作方向。</span>
           </p>
         </FadeIn>
       </section>

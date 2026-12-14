@@ -1,126 +1,104 @@
 "use client";
 
+import { Check, CircleAlert, Copy, Mail } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Copy, Mail } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-const EMAIL = "80202313yudi@gmail.com";
+import { CONTACT_EMAIL } from "@/lib/config";
+import { useReducedMotion } from "@/lib/motion";
+
 const EASE = [0.22, 1, 0.36, 1] as const;
 
+async function copyEmail(): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(CONTACT_EMAIL);
+    return true;
+  } catch {
+    // Older browsers and insecure contexts may only support selection-based copy.
+    const previous = document.activeElement;
+    const field = document.createElement("textarea");
+    field.value = CONTACT_EMAIL;
+    field.readOnly = true;
+    field.style.cssText = "position:fixed;top:0;opacity:0;pointer-events:none";
+    document.body.appendChild(field);
+    try {
+      field.select();
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      field.remove();
+      if (previous instanceof HTMLElement)
+        previous.focus({ preventScroll: true });
+    }
+  }
+}
+
 export function ContactButton(): ReactNode {
+  const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const copiedTimerRef = useRef<number | null>(null);
+  const [result, setResult] = useState<{ copied: boolean } | null>(null);
+  const feedback = result ? (result.copied ? "邮箱已复制" : "复制失败") : "";
+  const StatusIcon = result?.copied ? Check : CircleAlert;
+  const Icon = result ? StatusIcon : open ? Copy : Mail;
+  const label =
+    result && !result.copied ? feedback : open ? CONTACT_EMAIL : "联系我";
 
   useEffect(() => {
-    return () => {
-      if (copiedTimerRef.current !== null) {
-        window.clearTimeout(copiedTimerRef.current);
-      }
-    };
-  }, []);
+    if (!result) return;
+    const timer = window.setTimeout(() => setResult(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [result]);
 
-  function markCopied(): void {
-    if (copiedTimerRef.current !== null) {
-      window.clearTimeout(copiedTimerRef.current);
-    }
-    setCopied(true);
-    copiedTimerRef.current = window.setTimeout(() => {
-      setCopied(false);
-      copiedTimerRef.current = null;
-    }, 1600);
+  async function handleCopy() {
+    setResult({ copied: await copyEmail() });
   }
-
-  const handleCopy = async (): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(EMAIL);
-      markCopied();
-    } catch {
-      const ta = document.createElement("textarea");
-      ta.value = EMAIL;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand("copy");
-        markCopied();
-      } catch {}
-      document.body.removeChild(ta);
-    }
-  };
 
   return (
     <>
       <motion.button
         type="button"
-        layout
+        layout={!reduced}
         onClick={handleCopy}
         onHoverStart={() => setOpen(true)}
         onHoverEnd={() => setOpen(false)}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
-        aria-label={copied ? "邮箱已复制" : open ? `复制 ${EMAIL}` : "复制邮箱"}
+        aria-label={feedback || (open ? `复制 ${CONTACT_EMAIL}` : "复制邮箱")}
         transition={{ layout: { duration: 0.55, ease: EASE } }}
         style={{ borderRadius: 12 }}
-        className="focus-ring relative hidden h-11 cursor-pointer items-center justify-center bg-foreground px-5 text-sm font-medium text-background sm:inline-flex"
+        className="focus-ring bg-foreground text-background relative hidden h-11 cursor-pointer items-center justify-center px-5 text-sm font-medium sm:@min-[27rem]/contact:pointer-fine:inline-flex"
       >
-        <motion.span layout="position" className="relative inline-flex items-center">
+        <motion.span
+          layout={reduced ? false : "position"}
+          className="relative inline-flex items-center"
+        >
           <AnimatePresence initial={false} mode="popLayout">
-            {open ? (
-              <motion.span
-                key="email"
-                layout="position"
-                initial={{ opacity: 0, filter: "blur(8px)" }}
-                animate={{ opacity: 1, filter: "blur(0px)" }}
-                exit={{ opacity: 0, filter: "blur(8px)" }}
-                transition={{ duration: 0.35, ease: EASE }}
-                className="inline-flex items-center gap-2 whitespace-nowrap"
-              >
-                <span className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center">
-                  <AnimatePresence initial={false} mode="wait">
-                    {copied ? (
-                      <motion.span
-                        key="check"
-                        initial={{ scale: 0.5, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0.5, opacity: 0 }}
-                        transition={{ duration: 0.2, ease: EASE }}
-                        className="inline-flex"
-                      >
-                        <Check className="h-4 w-4" aria-hidden="true" />
-                      </motion.span>
-                    ) : (
-                      <motion.span
-                        key="copy"
-                        initial={{ scale: 0.5, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0.5, opacity: 0 }}
-                        transition={{ duration: 0.2, ease: EASE }}
-                        className="inline-flex"
-                      >
-                        <Copy className="h-4 w-4" aria-hidden="true" />
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
-                </span>
-                <span className="tabular-nums">{EMAIL}</span>
-              </motion.span>
-            ) : (
-              <motion.span
-                key="contact"
-                layout="position"
-                initial={{ opacity: 0, filter: "blur(8px)" }}
-                animate={{ opacity: 1, filter: "blur(0px)" }}
-                exit={{ opacity: 0, filter: "blur(8px)" }}
-                transition={{ duration: 0.35, ease: EASE }}
-                className="inline-flex items-center gap-2 whitespace-nowrap"
-              >
-                <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>联系我</span>
-              </motion.span>
-            )}
+            <motion.span
+              key={label}
+              layout={reduced ? false : "position"}
+              initial={{ opacity: 0, filter: "blur(8px)" }}
+              animate={{ opacity: 1, filter: "blur(0px)" }}
+              exit={{ opacity: 0, filter: "blur(8px)" }}
+              transition={{ duration: reduced ? 0 : 0.35, ease: EASE }}
+              className="inline-flex items-center gap-2 whitespace-nowrap"
+            >
+              <span className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center">
+                <AnimatePresence initial={false} mode="wait">
+                  <motion.span
+                    key={feedback}
+                    initial={{ scale: 0.5, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 0.5, opacity: 0 }}
+                    transition={{ duration: reduced ? 0 : 0.2, ease: EASE }}
+                    className="inline-flex"
+                  >
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                  </motion.span>
+                </AnimatePresence>
+              </span>
+              <span className="tabular-nums">{label}</span>
+            </motion.span>
           </AnimatePresence>
         </motion.span>
       </motion.button>
@@ -128,18 +106,19 @@ export function ContactButton(): ReactNode {
       <button
         type="button"
         onClick={handleCopy}
-        aria-label={copied ? "邮箱已复制" : "复制邮箱"}
-        className="focus-ring inline-flex h-11 min-w-[8.5rem] touch-manipulation cursor-pointer items-center justify-center rounded-xl bg-foreground px-5 text-sm font-medium text-background sm:hidden"
+        aria-label={feedback || "复制邮箱"}
+        className="focus-ring bg-foreground text-background inline-flex h-11 min-w-28 cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-xl px-2 text-sm font-medium whitespace-nowrap min-[23rem]:min-w-30 min-[25rem]:min-w-[8.5rem] min-[25rem]:px-5 sm:@min-[27rem]/contact:pointer-fine:hidden"
       >
-        <span className="inline-flex items-center gap-2 whitespace-nowrap">
-          {copied ? (
-            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-          ) : (
-            <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
-          )}
-          <span>{copied ? "邮箱已复制" : "联系我"}</span>
-        </span>
+        {result ? (
+          <StatusIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+        ) : (
+          <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+        )}
+        {feedback || "联系我"}
       </button>
+      <span className="sr-only" role="status">
+        {feedback}
+      </span>
     </>
   );
 }

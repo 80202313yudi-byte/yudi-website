@@ -17,26 +17,27 @@ export const metadata: Metadata = createMetadata({
 
 export default function AboutPage(): ReactNode {
   return (
-    <main id="main-content" className="flex flex-1 flex-col">
+    <main id="main-content" tabIndex={-1} className="outline-none flex flex-1 flex-col">
       <section className="mx-auto w-full max-w-312 pt-40 sm:pt-56">
         <PolaroidStrip />
       </section>
 
       <section className="mx-auto w-full max-w-160 px-6 pt-20 pb-16 sm:px-10 sm:pt-28 sm:pb-24">
         <FadeIn delay={0.1}>
-          <div className="border-foreground/5 bg-foreground/1.5 dark:bg-foreground/3 rounded-4xl border p-8 sm:p-12">
-            <h1 className="font-cjk-title text-foreground text-[1.75rem] font-medium tracking-tight sm:text-[2rem]">
+          <div className="border-foreground/5 bg-foreground/1.5 dark:bg-foreground/3 @container rounded-4xl border px-4 py-8 min-[23rem]:px-6 sm:p-12">
+            <h1 className="font-cjk-title text-foreground text-[22px] font-medium @min-[15rem]:text-[24px] @min-[17rem]:text-[28px] @min-[22rem]:text-[32px]">
               我是{" "}
-              <span className="border-brand-line text-brand-strong border-b pb-0.5">
+              <span className="border-brand-line text-brand-strong border-b pb-0.5 whitespace-nowrap">
                 于迪 / FISHDI
               </span>
               。
             </h1>
-            <div className="text-foreground/75 mt-8 space-y-6 text-[17px] leading-[1.7] tracking-tight sm:text-[18px]">
+            <div className="text-foreground/75 mt-8 space-y-6 text-[17px] leading-[1.7] sm:text-[18px]">
               <p>
                 我是一名{" "}
                 <strong className="text-brand-strong font-semibold">
-                  视觉设计师与 AI 内容创作者
+                  <span className="whitespace-nowrap">视觉设计师</span>与{" "}
+                  <span className="whitespace-nowrap">AI 内容创作者</span>
                 </strong>
                 ，长期关注品牌视觉、画册、海报、产品内容和数字页面。现在，我把{" "}
                 <strong className="text-foreground font-semibold">

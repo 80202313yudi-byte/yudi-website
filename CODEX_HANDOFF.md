@@ -50,10 +50,16 @@ redesign.
   button hover/focus states, project tags, and fine dividers only. Keep the
   color local and restrained; do not turn the whole site into a high-saturation
   black-green style.
-- Chinese headings and body copy use global `text-wrap` / `line-break` rules in
-  `app/globals.css`. For dynamic project titles or descriptions, use
-  `components/ui/no-orphan-text.tsx` to keep the final phrase together and avoid
-  single-character orphan lines.
+- Chinese body copy and captions use normal tracking. Paragraph wrapping
+  defaults to `pretty` in the CSS base layer; short intros can use
+  `text-balance`. `components/ui/no-orphan-text.tsx` groups the tail of plain
+  strings or accepts a title split into short phrases. Keep punctuation and
+  spaces in the phrases so the joined text reads like the original title.
+- The homepage H1 has two lines: `AI 视觉设计` and `品牌内容设计`, with no
+  slash at the break. The separate homepage greeting ends with `我是于迪`.
+- The homepage portrait row to selected-project heading gap is 128px on
+  mobile and 192px from `sm` (Hero bottom padding plus the main flex gap).
+  Do not add a third top padding to the selected-project heading.
 - Chinese page-level titles use the local `.font-cjk-title` utility from
   `app/globals.css`, backed by a stable system sans-serif CJK stack. This avoids
   mixed Fraunces/CJK fallback runs in mobile WebViews. Keep `font-serif` for
@@ -79,6 +85,7 @@ system unless explicitly requested.
 - next-themes
 - Lenis
 - OGL
+- Matter.js (interactive About tool tags only)
 
 The navigation adapts the MIT-licensed GlassLens motion and horizontal
 refraction from [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass).
@@ -145,12 +152,13 @@ Project detail pages are intentionally simple:
 Project detail images use `components/projects/project-image-lightbox.tsx`.
 The detail page remains a server component for metadata/static params, while
 the image frame is a client component. It renders `project.heroImage` and
-`project.detailImages` as clickable frames, opens a portal-based full-screen
-lightbox, and cycles only through the current project's gallery in the order
+`project.detailImages` as clickable frames, mounts one native modal dialog
+on demand, and cycles only through the current project's gallery in the order
 `[project.heroImage, ...project.detailImages]`. The lightbox supports close,
-previous/next buttons, Escape, keyboard arrow navigation, mouse-wheel zoom
-from the cursor position up to 4x, drag-to-pan when zoomed, a zoom percentage,
-and a reset control. Keep future zoom/pan changes inside the client component;
+previous/next buttons, Escape, keyboard arrow navigation, tap/click to zoom
+to 2x, mouse-wheel zoom up to 4x, and drag within the contained image bounds.
+The zoom/reset control retains focus. Closing returns focus to the opener.
+Keep future zoom/pan changes inside the client component;
 do not convert the route page itself to a client component.
 
 Project detail links preserve their browsing context with a `from` query:
@@ -167,7 +175,9 @@ detail page uses `returnTo` query params to restore the original card context.
 The homepage "查看全部" button links to `/projects?scroll=top` with
 `scroll={false}`; `SmoothScroll` performs one top reset and then removes the
 temporary query param so entering the archive starts at the top without hash
-or double-scroll jitter.
+or double-scroll jitter. The return target receives focus without another
+scroll. Leave `#main-content` navigation to the browser; each main element
+has `tabIndex={-1}` to support the skip link.
 
 Do not add `/works` routes to this template version unless the user explicitly
 asks.
@@ -184,6 +194,7 @@ components/projects/projects.tsx
 components/hero/hero.tsx
 components/hero/portrait-morph.tsx
 components/contact/contact-button.tsx
+components/contact/contact-ctas.tsx
 components/contact/contact-card.tsx
 components/layout/nav.tsx
 components/layout/nav.module.css
@@ -193,8 +204,10 @@ components/layout/nav-lens-shader.ts
 components/projects/project-image-lightbox.tsx
 components/ui/gradual-blur.tsx
 components/ui/no-orphan-text.tsx
-components/ui/rotating-text.tsx
 components/ui/typewriter-rotating-text.tsx
+lib/config.ts
+lib/motion.tsx
+lib/webgl.ts
 lib/projects.ts
 lib/metadata.ts
 public/CNAME
@@ -227,18 +240,22 @@ Each project currently uses:
 - `detailImages`
 - optional `roles`, `deliverables`, and `summary`
 
-When real project assets are ready, replace images and captions there first.
+The card footer is derived from category and year. When real project assets
+are ready, replace images and captions there first.
 
 Homepage selected projects and the `/projects` index both render through
-`components/projects/projects.tsx`. The list uses CSS Grid
-(`grid-cols-1`, `md:grid-cols-2`) rather than CSS columns so visual reading
-order always matches the project data and DOM order.
+`components/projects/projects.tsx`. The single column uses each project's
+`coverRatio`. From `md`, each pair has 4:3 frames with contained images.
+CSS subgrid aligns the header, cover, title, description and meta rows
+through the FadeIn wrapper, with a flex fallback. Keep DOM and visual
+reading order in sync.
 
 The homepage portrait morph lives in `components/hero/portrait-morph.tsx`.
 Desktop fine-pointer devices use hover. Touch/no-hover devices get a single
 IntersectionObserver-triggered demo when the portrait enters view, plus tap to
-toggle the morph state. `prefers-reduced-motion` disables the WebGL morph and
-falls back to the static portrait image.
+toggle the morph state. Rendering stops when settled or offscreen. The
+static portrait stays underneath for loading, reduced motion or WebGL loss.
+Use `lib/webgl.ts` to create and release the portrait and background renderers.
 
 The top of the About page uses `components/about/polaroid-strip.tsx` as a
 six-card creative-capability strip rather than empty placeholder polaroids. The
@@ -247,8 +264,10 @@ and delivery with restrained line-art details and the local brand accent.
 Desktop fine-pointer users get a light inspiration-card interaction: hover
 lifts the focused card, applies cursor-based tilt, wakes the group with tiny
 offsets, reveals one short explanation, and runs small line-art micro-motion.
-Mobile keeps only the first four cards in a 2x2 grid and uses tap-to-toggle for
-the same explanation. Reduced-motion users keep static transforms with simple
+Wide screens (72rem and up) show six cards in one row, tablets use two rows
+of three, and mobile keeps the first four in a 2x2 grid with tap-to-toggle.
+Keep Chinese capability labels intact and allow English to wrap below them.
+Reduced-motion users keep static transforms with simple
 focus/active highlighting and no tilt or icon animation.
 
 The homepage Hero uses `components/ui/typewriter-rotating-text.tsx` only for
@@ -263,26 +282,30 @@ project detail hero image edge. It uses global styles in `app/globals.css`,
 does not import `mathjs`, does not inject CSS at runtime, and should not be
 applied to every project card or as a page-wide overlay.
 
-Hero and contact-card email actions share `components/contact/contact-button.tsx`.
+Hero and contact-card actions share `components/contact/contact-ctas.tsx`,
+`components/contact/contact-button.tsx` and `CONTACT_EMAIL` in `lib/config.ts`.
 It uses the original `rbp-portfolio-main (1).zip` morphing email-copy effect:
 one `motion.button` with `layout` and `AnimatePresence`, hover/focus reveal from
 `联系我` to the email state, and click-to-copy feedback on desktop-sized
-fine-pointer viewports. On small or touch-like viewports, the button does not
+fine-pointer viewports with at least 27rem available in the button row.
+On narrow or coarse-pointer layouts, the button does not
 expand to the long email address; tap/click copies the email and shows the
-fixed-width `邮箱已复制` state to avoid mobile flicker and layout jitter. Do not
+fixed-width `邮箱已复制` state only after a confirmed copy. A failed
+clipboard write and failed fallback report `复制失败`. Do not
 replace this with custom CSS width animations unless the user explicitly asks.
 
 Reduced motion is centralized in `lib/motion.tsx` through
 `ReducedMotionProvider`. Components that create sustained or complex animation
 must call `useReducedMotion()`:
 
-- `ShaderFlow` renders a static gradient and does not create OGL/WebGL or RAF
-  when reduced motion is enabled or WebGL is unavailable.
-- `PortraitMorph` falls back to the static `/fishdi-portrait-default.webp`
+- `ShaderFlow` stops its frame loop offscreen or when the tab is hidden.
+  Reduced motion and unavailable WebGL use a static fallback.
+- `PortraitMorph` falls back to the static `/fishdi-portrait-default-v9.webp`
   portrait if WebGL or
   OGL initialization fails, so the page must not crash on no-WebGL devices.
-- `Stack` keeps the Matter.js physics tag layout for normal-motion users and
-  falls back to static wrapped tool tags for reduced-motion or narrow screens.
+- `Stack` uses Matter.js only for fine-pointer hover screens at least 48rem
+  wide with normal motion. Pause offscreen, dispose input handlers on reset,
+  and let the static layout wrap all nine tags without a fixed height.
 - `FadeIn` / `ScaleUnblur` render static wrappers.
 - `PolaroidStrip`, `Experience`, `Nav`, `SmoothScroll`, and contact CTA layout
   effects disable transform, spring, view, or layout animation while preserving
@@ -305,8 +328,8 @@ must call `useReducedMotion()`:
 ## Known Follow-Ups
 
 - The active matched 1254x1254 homepage portrait pair is stored as
-  `public/fishdi-portrait-default.webp` and
-  `public/fishdi-portrait-wave.webp`. The default uses a closed-mouth smile at
+  `public/fishdi-portrait-default-v9.webp` and
+  `public/fishdi-portrait-wave-v9.webp`. The default uses a closed-mouth smile at
   the laptop; the hover version keeps the same orange home-studio composition
   while adding a raised open hand and a natural teeth-showing smile. Both are
   optimized WebP files and are wired through `components/hero/hero.tsx`.
@@ -314,8 +337,6 @@ must call `useReducedMotion()`:
 - Replace remote Dribbble placeholder project images with owned project assets
 - Replace placeholder social links in `components/contact/contact-card.tsx`
 - Replace public Gmail if the user does not want it visible
-- Existing lint warnings come from template `<img>` usage in About/hero helper
-  components. They are warnings, not build blockers.
 
 The active browser/shortcut icon uses the user's blue line-art avatar. Next.js
 file-convention assets live at `app/icon.png` and `app/apple-icon.png`; PWA
@@ -327,6 +348,26 @@ titles, manifest names, and existing theme/background colors remain unchanged.
 
 ## Change Log
 
+- 2026-12-14: GitHub Pages release for the reviewed layout and interaction
+  fixes, revised homepage greeting and headings, shared project links, and
+  v9 portraits. This includes the previously local-only changes below.
+- 2026-12-14: Removed the `/ FISHDI` suffix from the homepage greeting only.
+- 2026-12-14: Slightly reduced the eyes in both homepage portraits. The v9
+  pair keeps the original framing and expressions; the previous WebPs
+  remain available. No changes to the portrait interaction or layout.
+- 2026-12-14: Unified the project link in every contact card with the
+  homepage hero label `查看全部作品`. Kept the `/projects` destination and
+  tightened spacing in narrow contact rows to keep both buttons together.
+- 2026-12-14: Removed the homepage `精选项目` subtitle and its gap so the
+  centered heading leads directly into the project grid.
+- 2026-12-14: Renamed only the homepage hero link to `查看全部作品`,
+  keeping its `/projects` destination and other button labels unchanged.
+- 2026-12-14: Removed the H1 slash and unused template code. Consolidated
+  contact actions, corrected copy feedback, fixed keyboard navigation and
+  image zoom, kept all tool tags visible and paused idle rendering. Local only.
+- 2026-12-14: Refined Chinese spacing and phrase breaks across the portfolio,
+  reduced the homepage gap, aligned project pairs, and fixed About labels
+  and contact actions on narrow screens. Navigation unchanged. Local only.
 - 2026-12-14: Released the approved single-capsule navigation for GitHub
   Pages, including the first-click fix, continuous drag and the Liquid
   Glass UI license notice. No changes to page content or routes.

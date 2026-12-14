@@ -1,17 +1,13 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  type ReactNode,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import Lenis from "lenis";
 import { features } from "@/lib/config";
 import { useReducedMotion } from "@/lib/motion";
 
 const LENIS_OPTIONS = {
+  autoRaf: true,
   duration: 1.6,
   easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
   orientation: "vertical" as const,
@@ -47,11 +43,7 @@ function clearNavigationScrollParams(): void {
   window.history.replaceState(window.history.state, "", nextPath);
 }
 
-export function SmoothScroll({
-  children,
-}: {
-  children: ReactNode;
-}): ReactNode {
+export function SmoothScroll({ children }: { children: ReactNode }): ReactNode {
   const prefersReducedMotion = useReducedMotion();
   const pathname = usePathname();
   const lenisRef = useRef<Lenis | null>(null);
@@ -62,35 +54,8 @@ export function SmoothScroll({
 
     const lenis = new Lenis(LENIS_OPTIONS);
     lenisRef.current = lenis;
-    let rafId = 0;
-
-    function raf(time: number): void {
-      lenis.raf(time);
-      rafId = requestAnimationFrame(raf);
-    }
-
-    rafId = requestAnimationFrame(raf);
-
-    function handleAnchorClick(e: MouseEvent): void {
-      const target = e.target as HTMLElement;
-      const anchor = target.closest('a[href^="#"]');
-      if (!anchor) return;
-
-      const href = anchor.getAttribute("href");
-      if (!href || href === "#") return;
-
-      const element = document.querySelector(href);
-      if (!element) return;
-
-      e.preventDefault();
-      lenis.scrollTo(element as HTMLElement, { offset: -100 });
-    }
-
-    document.addEventListener("click", handleAnchorClick);
 
     return () => {
-      document.removeEventListener("click", handleAnchorClick);
-      cancelAnimationFrame(rafId);
       lenisRef.current = null;
       lenis.destroy();
     };
@@ -118,14 +83,16 @@ export function SmoothScroll({
       if (handledReturnTargetRef.current === returnKey) return;
 
       const element = document.getElementById(returnTarget);
-      if (!element) return;
+      if (!element) {
+        clearNavigationScrollParams();
+        scrollTo(0);
+        return;
+      }
 
       handledReturnTargetRef.current = returnKey;
+      element.focus({ preventScroll: true });
       scrollTo(
-        Math.max(
-          0,
-          element.getBoundingClientRect().top + window.scrollY - 100
-        )
+        Math.max(0, element.getBoundingClientRect().top + window.scrollY - 100)
       );
       clearNavigationScrollParams();
       return;

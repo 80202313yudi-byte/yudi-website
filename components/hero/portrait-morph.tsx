@@ -1,11 +1,12 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Renderer, Program, Mesh, Triangle, Transform, Texture } from "ogl";
+import { Program, Mesh, Triangle, Transform, Texture } from "ogl";
 
 import { useReducedMotion } from "@/lib/motion";
-import { supportsWebGL } from "@/lib/webgl";
+import { createRenderer, releaseRenderer } from "@/lib/webgl";
 
 export type PortraitMorphProps = {
   srcA: string;
@@ -76,7 +77,6 @@ float fbm(vec2 p) {
 
 void main() {
   vec2 uv = vUv;
-  vec2 baseUv = coverUv(uv);
 
   float p = uProgress;
   float bell = 4.0 * p * (1.0 - p);
@@ -102,11 +102,9 @@ void main() {
   float edgeBand = 1.0 - smoothstep(0.0, edgeWidth * 1.6, abs(field - remapped));
   float pushAmount = ripple * edgeBand * 0.025 * bell;
   vec2 pushUv = uv + perp * pushAmount;
-  vec2 baseUvA = coverUv(pushUv);
-  vec2 baseUvB = coverUv(pushUv);
-
-  vec4 texA = texture2D(uTexA, baseUvA);
-  vec4 texB = texture2D(uTexB, baseUvB);
+  vec2 sampleUv = coverUv(pushUv);
+  vec4 texA = texture2D(uTexA, sampleUv);
+  vec4 texB = texture2D(uTexB, sampleUv);
 
   vec4 color = mix(texA, texB, mask);
 
@@ -117,109 +115,47 @@ void main() {
 }
 `;
 
+function edgeDirection(x: number, y: number): [number, number] {
+  const edge = Math.min(x, 1 - x, y, 1 - y);
+  if (edge === x) return [1, 0];
+  if (edge === 1 - x) return [-1, 0];
+  return edge === y ? [0, 1] : [0, -1];
+}
+
 export function PortraitMorph({
   srcA,
   srcB,
   alt,
   className,
 }: PortraitMorphProps): ReactNode {
-  const containerRef = useRef<HTMLButtonElement | null>(null);
+  const containerRef = useRef<HTMLButtonElement>(null);
+  const portraitRef = useRef<HTMLImageElement>(null);
   const [ready, setReady] = useState(false);
-  const [webglUnavailable, setWebglUnavailable] = useState(false);
-  const prefersReducedMotion = useReducedMotion();
-  const hoverRef = useRef(false);
-  const progressRef = useRef(0);
-  const originRef = useRef<[number, number]>([0.5, 0.5]);
-  const directionRef = useRef<[number, number]>([1, 0]);
-  const lastPointerRef = useRef<{ x: number; y: number; t: number } | null>(null);
-
-  useEffect(() => {
-    const image = new window.Image();
-    image.src = srcB;
-    return () => {
-      image.src = "";
-    };
-  }, [srcB]);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
-    let effectActive = true;
-
-    const setStaticFallback = () => {
-      queueMicrotask(() => {
-        if (!effectActive) return;
-        setReady(false);
-        setWebglUnavailable(true);
-      });
-    };
-
-    hoverRef.current = false;
-    progressRef.current = 0;
-    lastPointerRef.current = null;
-
-    if (prefersReducedMotion) return;
-    if (!supportsWebGL()) {
-      setStaticFallback();
-      return () => {
-        effectActive = false;
-      };
-    }
-
-    const supportsFineHover = window.matchMedia(
+    const portrait = portraitRef.current;
+    if (!container || !portrait || reduced) return;
+    const fineHover = window.matchMedia(
       "(hover: hover) and (pointer: fine)"
     ).matches;
-
-    let renderer: Renderer;
-    let gl: Renderer["gl"];
-    let canvas: HTMLCanvasElement;
-    let scene: Transform;
+    const scene = new Transform();
+    const renderer = createRenderer({
+      alpha: true,
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+    });
+    if (!renderer) return;
+    const canvas = renderer.gl.canvas;
+    const imageSize = [1, 1];
     let texA: Texture;
     let texB: Texture;
     let program: Program;
 
     try {
-      renderer = new Renderer({
-        alpha: true,
-        premultipliedAlpha: false,
-        dpr: Math.min(window.devicePixelRatio || 1, 2),
-      });
-      gl = renderer.gl;
-      canvas = gl.canvas as HTMLCanvasElement;
-      canvas.style.width = "100%";
-      canvas.style.height = "100%";
-      canvas.style.display = "block";
-      container.appendChild(canvas);
-
-      scene = new Transform();
-
+      const gl = renderer.gl;
       texA = new Texture(gl, { generateMipmaps: false });
       texB = new Texture(gl, { generateMipmaps: false });
-    } catch {
-      setStaticFallback();
-      return () => {
-        effectActive = false;
-      };
-    }
-
-    const imageSize: [number, number] = [1, 1];
-
-    const loadImage = (src: string, target: Texture): Promise<void> =>
-      new Promise((resolve, reject) => {
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        img.onload = () => {
-          target.image = img;
-          imageSize[0] = img.naturalWidth;
-          imageSize[1] = img.naturalHeight;
-          resolve();
-        };
-        img.onerror = reject;
-        img.src = src;
-      });
-
-    try {
-      const geometry = new Triangle(gl);
       program = new Program(gl, {
         vertex: VERTEX_SHADER,
         fragment: FRAGMENT_SHADER,
@@ -228,254 +164,215 @@ export function PortraitMorph({
           uTexB: { value: texB },
           uProgress: { value: 0 },
           uTime: { value: 0 },
-          uResolution: { value: [1, 1] as [number, number] },
+          uResolution: { value: [1, 1] },
           uImageSize: { value: imageSize },
-          uOrigin: { value: [0.5, 0.5] as [number, number] },
-          uDirection: { value: [1, 0] as [number, number] },
+          uOrigin: { value: [0.5, 0.5] },
+          uDirection: { value: [1, 0] },
         },
         transparent: true,
       });
-      const mesh = new Mesh(gl, { geometry, program });
+      if (!program.uniformLocations)
+        throw new Error("Portrait shader failed to link");
+      const mesh = new Mesh(gl, { geometry: new Triangle(gl), program });
       mesh.setParent(scene);
+      canvas.className = "absolute inset-0 block";
+      container.appendChild(canvas);
     } catch {
-      if (canvas.parentNode === container) container.removeChild(canvas);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
-      setStaticFallback();
-      return () => {
-        effectActive = false;
-      };
+      releaseRenderer(renderer);
+      return;
+    }
+
+    let active = true;
+    let visible = false;
+    let inDemoRange = false;
+    let loaded = false;
+    let target = 0;
+    let progress = 0;
+    let previousTime = performance.now();
+    let raf = 0;
+    let demoDelay = 0;
+    let demoRelease = 0;
+    let demoPlayed = fineHover;
+    let lastPointer: { x: number; y: number; time: number } | null = null;
+
+    function requestFrame() {
+      if (active && loaded && visible && !raf)
+        raf = requestAnimationFrame(draw);
+    }
+
+    const draw = (now: number) => {
+      raf = 0;
+      if (!active || !visible || !loaded) return;
+      const dt = Math.max(0, Math.min((now - previousTime) / 1000, 0.05));
+      previousTime = now;
+
+      if (document.documentElement.dataset.themeDriver === "transform") {
+        requestFrame();
+        return;
+      }
+
+      const stiffness = target ? 2.4 : 2;
+      progress += (target - progress) * (1 - Math.exp(-stiffness * dt));
+      if (Math.abs(target - progress) < 0.001) progress = target;
+      program.uniforms.uTime.value += dt;
+      program.uniforms.uProgress.value = progress;
+      renderer.render({ scene });
+      if (progress !== target) requestFrame();
+    };
+
+    function setTarget(value: number) {
+      target = value;
+      requestFrame();
+    }
+
+    function playDemo() {
+      if (demoPlayed || !inDemoRange || !loaded) return;
+      demoPlayed = true;
+      demoDelay = window.setTimeout(() => {
+        program.uniforms.uOrigin.value = [0.58, 0.5];
+        program.uniforms.uDirection.value = [-1, 0];
+        setTarget(1);
+        demoRelease = window.setTimeout(() => setTarget(0), 900);
+      }, 280);
     }
 
     const resize = () => {
-      const w = container.clientWidth;
-      const h = container.clientHeight;
+      const { clientWidth: w, clientHeight: h } = container;
+      if (!w || !h) return;
       renderer.setSize(w, h);
       canvas.style.width = "100%";
       canvas.style.height = "100%";
-      program.uniforms.uResolution.value = [
-        w * renderer.dpr,
-        h * renderer.dpr,
-      ];
+      program.uniforms.uResolution.value = [w * renderer.dpr, h * renderer.dpr];
+      requestFrame();
     };
-    const ro = new ResizeObserver(resize);
-    ro.observe(container);
+    const sizeObserver = new ResizeObserver(resize);
+    sizeObserver.observe(container);
     resize();
 
-    let raf = 0;
-    let last = performance.now();
-    let time = 0;
-    let running = true;
-    let intersectionObserver: IntersectionObserver | null = null;
-    let demoDelay = 0;
-    let demoRelease = 0;
-    let touchDemoRequested = false;
-    let texturesReady = false;
-    let touchDemoPlayed = false;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry || !active) return;
+        visible = entry.isIntersecting;
+        inDemoRange = entry.intersectionRatio >= 0.45;
+        requestFrame();
+        playDemo();
+      },
+      { threshold: [0, 0.45] }
+    );
+    observer.observe(container);
 
-    const tick = (frameTime = performance.now()) => {
-      if (!running) return;
-      const now = frameTime;
-
-      if (document.documentElement.dataset.themeDriver === "transform") {
-        last = now;
-        raf = requestAnimationFrame(tick);
-        return;
+    const point = (event: MouseEvent) => {
+      const rect = container.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width;
+      const y = 1 - (event.clientY - rect.top) / rect.height;
+      return { x, y, time: performance.now() };
+    };
+    const enter = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      lastPointer = point(event);
+      const { x, y } = lastPointer;
+      program.uniforms.uOrigin.value = [x, y];
+      program.uniforms.uDirection.value = edgeDirection(x, y);
+      setTarget(1);
+    };
+    const leave = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      lastPointer = null;
+      const { x, y } = point(event);
+      program.uniforms.uOrigin.value = [x, y];
+      program.uniforms.uDirection.value = edgeDirection(x, y).map((v) => -v);
+      setTarget(0);
+    };
+    const move = (event: PointerEvent) => {
+      if (!lastPointer || progress >= 0.15) return;
+      const next = point(event);
+      const dx = next.x - lastPointer.x;
+      const dy = next.y - lastPointer.y;
+      const length = Math.hypot(dx, dy);
+      if (next.time - lastPointer.time < 80 && length > 0.01) {
+        program.uniforms.uDirection.value = [dx / length, dy / length];
       }
-
-      const dt = Math.min((now - last) / 1000, 0.05);
-      last = now;
-
-      time += dt;
-
-      const target = hoverRef.current ? 1 : 0;
-      const stiffness = hoverRef.current ? 2.4 : 2.0;
-      const k = 1 - Math.exp(-stiffness * dt);
-      progressRef.current += (target - progressRef.current) * k;
-
-      program.uniforms.uTime.value = time;
-      program.uniforms.uProgress.value = progressRef.current;
-      program.uniforms.uOrigin.value = originRef.current;
-      program.uniforms.uDirection.value = directionRef.current;
-      program.uniforms.uImageSize.value = imageSize;
-
-      renderer.render({ scene });
-      raf = requestAnimationFrame(tick);
+      lastPointer = next;
     };
-
-    const playTouchDemo = () => {
-      if (
-        supportsFineHover ||
-        !touchDemoRequested ||
-        !texturesReady ||
-        touchDemoPlayed
-      ) {
-        return;
-      }
-      touchDemoPlayed = true;
-      demoDelay = window.setTimeout(() => {
-        if (!running) return;
-        originRef.current = [0.58, 0.5];
-        directionRef.current = [-1, 0];
-        hoverRef.current = true;
-        demoRelease = window.setTimeout(() => {
-          hoverRef.current = false;
-        }, 900);
-      }, 280);
-    };
-
-    Promise.all([loadImage(srcA, texA), loadImage(srcB, texB)])
-      .then(() => {
-        setReady(true);
-        setWebglUnavailable(false);
-        last = performance.now();
-        tick();
-        texturesReady = true;
-        playTouchDemo();
-      })
-      .catch(() => {
-        setReady(false);
-      });
-
-    const computeEdgeDirection = (x: number, y: number): [number, number] => {
-      const dxLeft = x;
-      const dxRight = 1 - x;
-      const dyBottom = y;
-      const dyTop = 1 - y;
-      const minDist = Math.min(dxLeft, dxRight, dyBottom, dyTop);
-      if (minDist === dxLeft) return [1, 0];
-      if (minDist === dxRight) return [-1, 0];
-      if (minDist === dyBottom) return [0, 1];
-      return [0, -1];
-    };
-
-    const onPointerEnter = (e: PointerEvent) => {
-      const rect = container.getBoundingClientRect();
-      const x = (e.clientX - rect.left) / rect.width;
-      const y = 1 - (e.clientY - rect.top) / rect.height;
-      originRef.current = [x, y];
-      directionRef.current = computeEdgeDirection(x, y);
-      lastPointerRef.current = { x, y, t: performance.now() };
-      hoverRef.current = true;
-    };
-    const onPointerLeave = (e: PointerEvent) => {
-      const rect = container.getBoundingClientRect();
-      const x = (e.clientX - rect.left) / rect.width;
-      const y = 1 - (e.clientY - rect.top) / rect.height;
-      originRef.current = [x, y];
-      directionRef.current = computeEdgeDirection(x, y).map((v) => -v) as [
-        number,
-        number,
-      ];
-      hoverRef.current = false;
-    };
-    const onPointerMove = (e: PointerEvent) => {
-      const rect = container.getBoundingClientRect();
-      const x = (e.clientX - rect.left) / rect.width;
-      const y = 1 - (e.clientY - rect.top) / rect.height;
-      const last = lastPointerRef.current;
-      if (last && performance.now() - last.t < 80 && progressRef.current < 0.15) {
-        const vx = x - last.x;
-        const vy = y - last.y;
-        const mag = Math.hypot(vx, vy);
-        if (mag > 0.01) {
-          directionRef.current = [vx / mag, vy / mag];
-        }
-      }
-      lastPointerRef.current = { x, y, t: performance.now() };
-    };
-
-    const setOriginFromPoint = (clientX?: number, clientY?: number) => {
-      const rect = container.getBoundingClientRect();
-      const hasPoint =
-        typeof clientX === "number" &&
-        typeof clientY === "number" &&
-        Number.isFinite(clientX) &&
-        Number.isFinite(clientY);
-      const x = hasPoint ? (clientX - rect.left) / rect.width : 0.56;
-      const y = hasPoint ? 1 - (clientY - rect.top) / rect.height : 0.52;
-      const clampedX = Math.min(Math.max(x, 0.08), 0.92);
-      const clampedY = Math.min(Math.max(y, 0.08), 0.92);
-      originRef.current = [clampedX, clampedY];
-      directionRef.current = computeEdgeDirection(clampedX, clampedY);
-    };
-
-    const onClick = (e: MouseEvent) => {
-      if (supportsFineHover && e.detail !== 0) return;
-      setOriginFromPoint(e.clientX, e.clientY);
-      hoverRef.current = !(hoverRef.current || progressRef.current > 0.5);
-    };
-
-    if (supportsFineHover) {
-      container.addEventListener("pointerenter", onPointerEnter);
-      container.addEventListener("pointerleave", onPointerLeave);
-      container.addEventListener("pointermove", onPointerMove);
-    } else {
-      intersectionObserver = new IntersectionObserver(
-        (entries) => {
-          const entry = entries[0];
-          if (!entry?.isIntersecting) return;
-          intersectionObserver?.disconnect();
-          touchDemoRequested = true;
-          playTouchDemo();
-        },
-        { threshold: 0.45 }
-      );
-      intersectionObserver.observe(container);
-    }
-
-    container.addEventListener("click", onClick);
-
-    return () => {
-      effectActive = false;
-      running = false;
-      cancelAnimationFrame(raf);
+    const cancelDemo = () => {
+      demoPlayed = true;
       window.clearTimeout(demoDelay);
       window.clearTimeout(demoRelease);
-      intersectionObserver?.disconnect();
-      ro.disconnect();
-      container.removeEventListener("pointerenter", onPointerEnter);
-      container.removeEventListener("pointerleave", onPointerLeave);
-      container.removeEventListener("pointermove", onPointerMove);
-      container.removeEventListener("click", onClick);
-      const ext = gl.getExtension("WEBGL_lose_context");
-      if (ext) ext.loseContext();
-      if (canvas.parentNode === container) container.removeChild(canvas);
     };
-  }, [srcA, srcB, prefersReducedMotion]);
+    const toggle = (event: MouseEvent) => {
+      if (fineHover && event.detail && lastPointer) return;
+      cancelDemo();
+      const { x, y } = event.detail ? point(event) : { x: 0.56, y: 0.52 };
+      program.uniforms.uOrigin.value = [x, y];
+      program.uniforms.uDirection.value = edgeDirection(x, y);
+      setTarget(1 - target);
+    };
 
-  const showFallback = !ready || prefersReducedMotion || webglUnavailable;
+    if (fineHover) {
+      container.addEventListener("pointerenter", enter);
+      container.addEventListener("pointerleave", leave);
+      container.addEventListener("pointermove", move);
+    }
+    container.addEventListener("click", toggle);
+
+    const dispose = () => {
+      if (!active) return;
+      active = false;
+      cancelDemo();
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      sizeObserver.disconnect();
+      container.removeEventListener("pointerenter", enter);
+      container.removeEventListener("pointerleave", leave);
+      container.removeEventListener("pointermove", move);
+      container.removeEventListener("click", toggle);
+      canvas.removeEventListener("webglcontextlost", dispose);
+      releaseRenderer(renderer);
+      setReady(false);
+    };
+
+    canvas.addEventListener("webglcontextlost", dispose);
+    const wave = new window.Image();
+    wave.src = srcB;
+    Promise.all([portrait.decode(), wave.decode()])
+      .then(() => {
+        if (!active) return;
+        texA.image = portrait;
+        texB.image = wave;
+        imageSize[0] = portrait.naturalWidth;
+        imageSize[1] = portrait.naturalHeight;
+        loaded = true;
+        setReady(true);
+        requestFrame();
+        playDemo();
+      })
+      .catch(dispose);
+
+    return dispose;
+  }, [srcA, srcB, reduced]);
+
+  const interactive = ready && !reduced;
 
   return (
     <button
       ref={containerRef}
       type="button"
-      data-webgl-fallback={showFallback ? "" : undefined}
-      aria-label={
-        prefersReducedMotion ? alt : `${alt}，点击可切换头像状态`
-      }
-      className={`focus-ring ${className ?? ""}`}
-      style={{
-        position: "relative",
-        width: "100%",
-        height: "100%",
-        filter: "grayscale(100%)",
-        display: "block",
-        cursor: prefersReducedMotion || webglUnavailable ? "default" : "pointer",
-        appearance: "none",
-        border: 0,
-        padding: 0,
-        background: "transparent",
-      }}
+      data-webgl-fallback={interactive ? undefined : ""}
+      disabled={!interactive}
+      aria-label={interactive ? `${alt}，切换头像状态` : alt}
+      className={`focus-ring relative block h-full w-full cursor-pointer appearance-none border-0 bg-transparent p-0 grayscale disabled:cursor-default ${className ?? ""}`}
     >
-      {showFallback ? (
-        <img
-          src={srcA}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="absolute inset-0 h-full w-full select-none object-cover"
-        />
-      ) : null}
+      <Image
+        ref={portraitRef}
+        src={srcA}
+        alt=""
+        fill
+        unoptimized
+        priority
+        aria-hidden="true"
+        draggable={false}
+        className="object-cover select-none"
+      />
     </button>
   );
 }

@@ -1,20 +1,32 @@
-export function supportsWebGL(): boolean {
-  if (typeof document === "undefined") return false;
+import { Renderer } from "ogl";
 
+export function createRenderer(options: {
+  alpha: boolean;
+  dpr: number;
+}): Renderer | null {
+  const canvas = document.createElement("canvas");
+  let gl: RenderingContext | null = null;
   try {
-    const canvas = document.createElement("canvas");
-    const gl =
-      canvas.getContext("webgl2") ||
-      canvas.getContext("webgl") ||
-      canvas.getContext("experimental-webgl");
-    const supported = Boolean(gl);
-
+    // Probe the actual canvas instead of allocating a second WebGL context.
+    const attributes = {
+      alpha: options.alpha,
+      premultipliedAlpha: false,
+      antialias: false,
+    };
+    gl =
+      canvas.getContext("webgl2", attributes) ??
+      canvas.getContext("webgl", attributes);
+    if (!gl) return null;
+    return new Renderer({ ...options, canvas });
+  } catch {
     if (gl && "getExtension" in gl) {
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     }
-
-    return supported;
-  } catch {
-    return false;
+    return null;
   }
+}
+
+export function releaseRenderer(renderer: Renderer) {
+  renderer.gl.canvas.remove();
+  renderer.gl.getExtension("WEBGL_lose_context")?.loseContext();
 }

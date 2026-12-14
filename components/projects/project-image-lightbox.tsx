@@ -1,17 +1,23 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  RotateCcw,
+  X,
+  ZoomIn,
+} from "lucide-react";
 import Image from "next/image";
 import {
   useCallback,
   useEffect,
-  useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
 
 import GradualBlur from "@/components/ui/gradual-blur";
 import { NoOrphanText } from "@/components/ui/no-orphan-text";
@@ -19,7 +25,6 @@ import { useReducedMotion } from "@/lib/motion";
 import type { ProjectImage } from "@/lib/projects";
 
 type ProjectImageLightboxProps = {
-  image: ProjectImage;
   galleryImages: ProjectImage[];
   galleryIndex: number;
   priority?: boolean;
@@ -33,50 +38,7 @@ type ImageTransform = {
   y: number;
 };
 
-type DragStart = {
-  pointerId: number;
-  startX: number;
-  startY: number;
-  originX: number;
-  originY: number;
-};
-
-const MIN_SCALE = 1;
-const MAX_SCALE = 4;
-const ZOOM_STEP = 1.12;
-const RESET_SCALE_THRESHOLD = 1.02;
-
-function normalizeIndex(index: number, total: number): number {
-  if (total <= 0) return 0;
-  return ((index % total) + total) % total;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
-}
-
-function clampTranslate(
-  x: number,
-  y: number,
-  scale: number,
-  width: number,
-  height: number
-): Pick<ImageTransform, "x" | "y"> {
-  if (scale <= MIN_SCALE) {
-    return { x: 0, y: 0 };
-  }
-
-  const maxX = (width * (scale - 1)) / 2;
-  const maxY = (height * (scale - 1)) / 2;
-
-  return {
-    x: clamp(x, -maxX, maxX),
-    y: clamp(y, -maxY, maxY),
-  };
-}
-
 export function ProjectImageLightbox({
-  image,
   galleryImages,
   galleryIndex,
   priority = false,
@@ -84,217 +46,16 @@ export function ProjectImageLightbox({
   edgeBlur = false,
 }: ProjectImageLightboxProps): ReactNode {
   const prefersReducedMotion = useReducedMotion();
-  const viewportRef = useRef<HTMLDivElement | null>(null);
-  const dragStartRef = useRef<DragStart | null>(null);
-  const gallery = useMemo(
-    () => (galleryImages.length > 0 ? galleryImages : [image]),
-    [galleryImages, image]
-  );
   const [isOpen, setIsOpen] = useState(false);
-  const [currentIndex, setCurrentIndex] = useState(
-    normalizeIndex(galleryIndex, gallery.length)
-  );
-  const [imageTransform, setImageTransform] = useState<ImageTransform>({
-    scale: 1,
-    x: 0,
-    y: 0,
-  });
-  const [isDragging, setIsDragging] = useState(false);
-
-  const currentImage = gallery[currentIndex] ?? image;
-  const hasMultipleImages = gallery.length > 1;
-  const isZoomed = imageTransform.scale > MIN_SCALE;
-  const zoomPercentage = Math.round(imageTransform.scale * 100);
-
-  const resetTransform = useCallback(() => {
-    dragStartRef.current = null;
-    setIsDragging(false);
-    setImageTransform({ scale: 1, x: 0, y: 0 });
-  }, []);
-
-  const openLightbox = useCallback(() => {
-    setCurrentIndex(normalizeIndex(galleryIndex, gallery.length));
-    resetTransform();
-    setIsOpen(true);
-  }, [gallery.length, galleryIndex, resetTransform]);
-
-  const closeLightbox = useCallback(() => {
-    resetTransform();
-    setIsOpen(false);
-  }, [resetTransform]);
-
-  const showPrevious = useCallback(() => {
-    resetTransform();
-    setCurrentIndex((index) => normalizeIndex(index - 1, gallery.length));
-  }, [gallery.length, resetTransform]);
-
-  const showNext = useCallback(() => {
-    resetTransform();
-    setCurrentIndex((index) => normalizeIndex(index + 1, gallery.length));
-  }, [gallery.length, resetTransform]);
-
-  const handleWheel = useCallback((event: globalThis.WheelEvent) => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-
-    event.preventDefault();
-    event.stopPropagation();
-
-    const rect = viewport.getBoundingClientRect();
-    const mouseX = event.clientX - rect.left - rect.width / 2;
-    const mouseY = event.clientY - rect.top - rect.height / 2;
-    const zoomFactor = event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
-
-    setImageTransform((current) => {
-      const nextScale = clamp(
-        current.scale * zoomFactor,
-        MIN_SCALE,
-        MAX_SCALE
-      );
-
-      if (nextScale <= RESET_SCALE_THRESHOLD) {
-        return { scale: 1, x: 0, y: 0 };
-      }
-
-      const scaleRatio = nextScale / current.scale;
-      const nextX = mouseX - (mouseX - current.x) * scaleRatio;
-      const nextY = mouseY - (mouseY - current.y) * scaleRatio;
-      const clamped = clampTranslate(
-        nextX,
-        nextY,
-        nextScale,
-        rect.width,
-        rect.height
-      );
-
-      return {
-        scale: nextScale,
-        x: clamped.x,
-        y: clamped.y,
-      };
-    });
-  }, []);
-
-  const handlePointerDown = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      if (imageTransform.scale <= MIN_SCALE || event.button !== 0) return;
-
-      event.preventDefault();
-      event.currentTarget.setPointerCapture(event.pointerId);
-      dragStartRef.current = {
-        pointerId: event.pointerId,
-        startX: event.clientX,
-        startY: event.clientY,
-        originX: imageTransform.x,
-        originY: imageTransform.y,
-      };
-      setIsDragging(true);
-    },
-    [imageTransform.scale, imageTransform.x, imageTransform.y]
-  );
-
-  const handlePointerMove = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      const dragStart = dragStartRef.current;
-      const viewport = viewportRef.current;
-
-      if (!dragStart || !viewport || event.pointerId !== dragStart.pointerId) {
-        return;
-      }
-
-      event.preventDefault();
-
-      const rect = viewport.getBoundingClientRect();
-      const nextX = dragStart.originX + event.clientX - dragStart.startX;
-      const nextY = dragStart.originY + event.clientY - dragStart.startY;
-      const clamped = clampTranslate(
-        nextX,
-        nextY,
-        imageTransform.scale,
-        rect.width,
-        rect.height
-      );
-
-      setImageTransform((current) => ({
-        ...current,
-        x: clamped.x,
-        y: clamped.y,
-      }));
-    },
-    [imageTransform.scale]
-  );
-
-  const stopDragging = useCallback(
-    (event?: PointerEvent<HTMLDivElement>) => {
-      const dragStart = dragStartRef.current;
-
-      if (
-        event &&
-        dragStart &&
-        event.currentTarget.hasPointerCapture(dragStart.pointerId)
-      ) {
-        event.currentTarget.releasePointerCapture(dragStart.pointerId);
-      }
-
-      dragStartRef.current = null;
-      setIsDragging(false);
-    },
-    []
-  );
-
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-
-    viewport.addEventListener("wheel", handleWheel, { passive: false });
-
-    return () => {
-      viewport.removeEventListener("wheel", handleWheel);
-    };
-  }, [handleWheel, isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        closeLightbox();
-        return;
-      }
-
-      if (event.key === "ArrowLeft") {
-        showPrevious();
-        return;
-      }
-
-      if (event.key === "ArrowRight") {
-        showNext();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [closeLightbox, isOpen, showNext, showPrevious]);
+  const image = galleryImages[galleryIndex];
+  if (!image) return null;
 
   return (
     <>
       <figure className="border-foreground/8 bg-background overflow-hidden rounded-3xl border p-2 shadow-sm">
         <button
           type="button"
-          onClick={openLightbox}
+          onClick={() => setIsOpen(true)}
           aria-label={`放大查看：${image.alt}`}
           className={`focus-ring group ring-foreground/5 bg-foreground/5 relative block w-full cursor-zoom-in overflow-hidden rounded-[1.35rem] ring-1 ${
             large ? "aspect-[16/10]" : "aspect-[4/3]"
@@ -319,13 +80,9 @@ export function ProjectImageLightbox({
           />
           {edgeBlur ? (
             <GradualBlur
-              target="parent"
-              position="bottom"
               height="4.25rem"
               strength={0.85}
-              divCount={4}
-              curve="bezier"
-              exponential={false}
+              layers={4}
               opacity={0.48}
               zIndex={2}
             />
@@ -335,120 +92,289 @@ export function ProjectImageLightbox({
           </span>
         </button>
         {image.caption ? (
-          <figcaption className="text-foreground/50 px-2 pt-3 pb-1 text-[13px] leading-relaxed tracking-tight">
+          <figcaption className="text-foreground/65 px-2 pt-3 pb-1 text-[13px] leading-relaxed">
             <NoOrphanText text={image.caption} tailLength={5} />
           </figcaption>
         ) : null}
       </figure>
 
-      {isOpen
-        ? createPortal(
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/88 px-4 py-5 backdrop-blur-sm sm:px-8"
-          role="dialog"
-          aria-modal="true"
-          aria-label="作品图片放大查看"
-          onClick={closeLightbox}
-        >
-          <div
-            className="relative flex h-full w-full max-w-7xl flex-col"
-            onClick={(event) => event.stopPropagation()}
+      {isOpen && (
+        <ImageDialog
+          gallery={galleryImages}
+          initialIndex={galleryIndex}
+          onDismiss={() => setIsOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
+const INITIAL = { scale: 1, x: 0, y: 0 };
+const ZOOM_STEP = 1.12;
+const MAX_SCALE = 4;
+const ACTION_STYLE =
+  "focus-ring inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-white/25 bg-black/55 text-white backdrop-blur-md transition-colors hover:bg-black/75";
+
+function clamp(value: number, limit: number): number {
+  return Math.min(Math.max(value, -limit), limit);
+}
+
+// The contained image can be much smaller than the viewport along one axis.
+function constrain(
+  image: HTMLImageElement,
+  { x, y, scale }: ImageTransform
+): ImageTransform {
+  const {
+    clientWidth: width,
+    clientHeight: height,
+    naturalWidth,
+    naturalHeight,
+  } = image;
+  if (!naturalWidth || !naturalHeight || scale <= 1.02) return INITIAL;
+  const fit = Math.min(width / naturalWidth, height / naturalHeight) * scale;
+  return {
+    scale,
+    x: clamp(x, Math.max(0, (naturalWidth * fit - width) / 2)),
+    y: clamp(y, Math.max(0, (naturalHeight * fit - height) / 2)),
+  };
+}
+
+function ImageDialog({
+  gallery,
+  initialIndex,
+  onDismiss,
+}: {
+  gallery: ProjectImage[];
+  initialIndex: number;
+  onDismiss: () => void;
+}): ReactNode {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const viewportRef = useRef<HTMLButtonElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const moved = useRef(false);
+  const [index, setIndex] = useState(initialIndex);
+  const [transform, setTransform] = useState(INITIAL);
+  const [dragging, setDragging] = useState(false);
+  const reduced = useReducedMotion();
+  const image = gallery[index] ?? gallery[initialIndex];
+  const zoomed = transform.scale > 1;
+  const zoomLabel = zoomed ? "重置" : "放大至 200%";
+
+  function toggleZoom() {
+    setTransform(zoomed ? INITIAL : { ...INITIAL, scale: 2 });
+  }
+
+  function changeImage(step: number) {
+    drag.current = null;
+    setDragging(false);
+    setTransform(INITIAL);
+    setIndex((i) => (i + step + gallery.length) % gallery.length);
+  }
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!;
+    const root = document.documentElement;
+    const overflow = root.style.overflow;
+    root.style.overflow = "hidden";
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      root.style.overflow = overflow;
+    };
+  }, []);
+
+  const zoom = useCallback(
+    (factor: number, clientX: number, clientY: number) => {
+      const photo = imageRef.current;
+      const viewport = viewportRef.current;
+      if (!photo || !viewport) return;
+      const rect = viewport.getBoundingClientRect();
+      const x = clientX - rect.left - rect.width / 2;
+      const y = clientY - rect.top - rect.height / 2;
+      setTransform((current) => {
+        const scale = Math.min(current.scale * factor, MAX_SCALE);
+        const ratio = scale / current.scale;
+        return constrain(photo, {
+          scale,
+          x: x - (x - current.x) * ratio,
+          y: y - (y - current.y) * ratio,
+        });
+      });
+    },
+    []
+  );
+
+  useEffect(() => {
+    const viewport = viewportRef.current!;
+    function onWheel(event: WheelEvent) {
+      if (event.deltaY === 0 || event.shiftKey || drag.current) return;
+      event.preventDefault();
+      zoom(
+        event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP,
+        event.clientX,
+        event.clientY
+      );
+    }
+    const resize = new ResizeObserver(() => {
+      const photo = imageRef.current;
+      if (photo) setTransform((current) => constrain(photo, current));
+    });
+    resize.observe(viewport);
+    viewport.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      viewport.removeEventListener("wheel", onWheel);
+      resize.disconnect();
+    };
+  }, [zoom]);
+
+  function startDrag(event: PointerEvent<HTMLButtonElement>) {
+    if (!event.isPrimary || event.button !== 0) return;
+    moved.current = false;
+    if (!zoomed) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = {
+      id: event.pointerId,
+      x: event.clientX - transform.x,
+      y: event.clientY - transform.y,
+    };
+  }
+
+  function pan(event: PointerEvent<HTMLButtonElement>) {
+    const start = drag.current;
+    const photo = imageRef.current;
+    if (!start || start.id !== event.pointerId || !photo) return;
+    const x = event.clientX - start.x;
+    const y = event.clientY - start.y;
+    if (!moved.current && Math.hypot(x - transform.x, y - transform.y) < 4)
+      return;
+    moved.current = true;
+    setDragging(true);
+    setTransform(constrain(photo, { x, y, scale: transform.scale }));
+  }
+
+  if (!image) return null;
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-label="作品图片放大查看"
+      data-lenis-prevent=""
+      className="fixed inset-0 m-0 h-full max-h-none w-full max-w-none items-center justify-center overflow-hidden border-0 bg-black/88 px-4 py-5 text-white backdrop-blur-sm backdrop:bg-transparent open:flex sm:px-8"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onDismiss();
+      }}
+      onCancel={(event) => {
+        event.preventDefault();
+        onDismiss();
+      }}
+      onKeyDown={(event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+          return;
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        changeImage(event.key === "ArrowLeft" ? -1 : 1);
+      }}
+    >
+      <div className="relative flex h-full w-full max-w-7xl flex-col gap-3">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="关闭图片查看"
+            title="关闭图片查看"
+            className={`${ACTION_STYLE} col-start-3 row-start-1 justify-self-end`}
           >
-            <div className="absolute top-0 right-0 left-0 z-20 flex items-center justify-between gap-3">
-              <div className="rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-white/70 backdrop-blur-md">
-                {currentIndex + 1} / {gallery.length}
-              </div>
-              <div className="flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-white/70 backdrop-blur-md">
-                <span>{zoomPercentage}%</span>
-                {isZoomed ? (
-                  <button
-                    type="button"
-                    onClick={resetTransform}
-                    className="cursor-pointer rounded-full px-2 py-0.5 text-white transition-colors hover:bg-white/15 focus-visible:bg-white/15 focus-visible:outline-none"
-                  >
-                    重置
-                  </button>
-                ) : null}
-              </div>
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <span
+            aria-live="polite"
+            className="col-start-1 row-start-1 justify-self-start rounded-full border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-white/80"
+          >
+            {index + 1} / {gallery.length}
+          </span>
+          <button
+            type="button"
+            onClick={toggleZoom}
+            aria-label={zoomLabel}
+            title={zoomLabel}
+            className="focus-ring col-start-2 row-start-1 inline-flex h-11 w-24 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/15 bg-white/10 text-xs font-medium text-white/90 tabular-nums transition-colors hover:bg-white/20"
+          >
+            {zoomed ? (
+              <RotateCcw size={16} aria-hidden />
+            ) : (
+              <ZoomIn size={16} aria-hidden />
+            )}
+            <span>{Math.round(transform.scale * 100)}%</span>
+          </button>
+        </div>
+
+        <div className="relative flex min-h-0 flex-1 items-center justify-center">
+          <button
+            ref={viewportRef}
+            type="button"
+            aria-label={`${zoomed ? "还原" : "放大"}：${image.alt}`}
+            className={`focus-ring relative h-full max-h-[78vh] w-full touch-none overflow-hidden select-none ${
+              zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
+            }`}
+            onClick={(event) => {
+              if (event.detail && moved.current) return;
+              if (!zoomed && event.detail)
+                zoom(2, event.clientX, event.clientY);
+              else toggleZoom();
+            }}
+            onPointerDown={startDrag}
+            onPointerMove={pan}
+            onLostPointerCapture={(event) => {
+              if (drag.current?.id !== event.pointerId) return;
+              drag.current = null;
+              setDragging(false);
+            }}
+          >
+            <Image
+              ref={imageRef}
+              key={image.src}
+              src={image.src}
+              alt={image.alt}
+              fill
+              unoptimized
+              sizes="100vw"
+              draggable={false}
+              className="pointer-events-none object-contain"
+              style={{
+                transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.scale})`,
+                transition:
+                  dragging || reduced ? "none" : "transform 180ms ease-out",
+              }}
+            />
+          </button>
+          {gallery.length > 1 && (
+            <>
               <button
                 type="button"
-                onClick={closeLightbox}
-                aria-label="关闭图片查看"
-                className="focus-ring inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/20"
+                onClick={() => changeImage(-1)}
+                aria-label="查看上一张图片"
+                title="查看上一张图片"
+                className={`${ACTION_STYLE} absolute left-0 sm:left-2`}
               >
-                <X className="h-5 w-5" aria-hidden="true" />
+                <ChevronLeft className="h-5 w-5" aria-hidden="true" />
               </button>
-            </div>
-
-            <div className="flex min-h-0 flex-1 items-center justify-center pt-14 pb-16 sm:pb-18">
-              <div
-                ref={viewportRef}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={stopDragging}
-                onPointerCancel={stopDragging}
-                onLostPointerCapture={() => stopDragging()}
-                className={`relative h-full max-h-[78vh] w-full touch-none overflow-hidden select-none ${
-                  isZoomed
-                    ? isDragging
-                      ? "cursor-grabbing"
-                      : "cursor-grab"
-                    : "cursor-zoom-in"
-                }`}
+              <button
+                type="button"
+                onClick={() => changeImage(1)}
+                aria-label="查看下一张图片"
+                title="查看下一张图片"
+                className={`${ACTION_STYLE} absolute right-0 sm:right-2`}
               >
-                <Image
-                  src={currentImage.src}
-                  alt={currentImage.alt}
-                  fill
-                  unoptimized
-                  sizes="100vw"
-                  draggable={false}
-                  className="pointer-events-none object-contain will-change-transform"
-                  style={{
-                    transform: `translate3d(${imageTransform.x}px, ${imageTransform.y}px, 0) scale(${imageTransform.scale})`,
-                    transition:
-                      isDragging || prefersReducedMotion
-                        ? "none"
-                        : "transform 180ms ease-out",
-                  }}
-                />
-              </div>
-            </div>
-
-            {hasMultipleImages ? (
-              <>
-                <button
-                  type="button"
-                  onClick={showPrevious}
-                  aria-label="查看上一张图片"
-                  className="focus-ring absolute top-1/2 left-0 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/20 sm:left-2"
-                >
-                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={showNext}
-                  aria-label="查看下一张图片"
-                  className="focus-ring absolute top-1/2 right-0 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md transition-colors hover:bg-white/20 sm:right-2"
-                >
-                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </>
-            ) : null}
-
-            <div className="absolute right-0 bottom-0 left-0 z-20 flex justify-center">
-              <div className="max-w-3xl rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-center text-sm leading-relaxed text-white/80 backdrop-blur-md">
-                <NoOrphanText
-                  text={currentImage.caption ?? currentImage.alt}
-                  tailLength={5}
-                />
-              </div>
-            </div>
-          </div>
-        </div>,
-        document.body
-          )
-        : null}
-    </>
+                <ChevronRight className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </>
+          )}
+        </div>
+        <div className="mx-auto max-w-3xl rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-center text-sm leading-relaxed text-white/80">
+          <NoOrphanText text={image.caption ?? image.alt} tailLength={5} />
+        </div>
+      </div>
+    </dialog>
   );
 }

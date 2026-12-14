@@ -7,7 +7,7 @@ import {
   Sparkles,
   Wand2,
 } from "lucide-react";
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, CSSProperties, ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -16,36 +16,25 @@ import { NoOrphanText } from "@/components/ui/no-orphan-text";
 import { projects, type Project, type ProjectIcon } from "@/lib/projects";
 
 export type ProjectsProps = {
-  withHeadline?: boolean;
-  viewMoreVisible?: boolean;
-  source?: "home" | "projects";
+  source: "home" | "projects";
 };
 
-export function Projects({
-  withHeadline = false,
-  viewMoreVisible = false,
-  source = viewMoreVisible ? "home" : "projects",
-}: ProjectsProps): ReactNode {
-  const items = viewMoreVisible ? projects.slice(0, 4) : projects;
+export function Projects({ source }: ProjectsProps): ReactNode {
+  const featured = source === "home";
+  const items = featured ? projects.slice(0, 4) : projects;
 
   return (
     <section className="relative w-full">
       <div className="mx-auto w-full max-w-275 px-6 sm:px-10">
-        {withHeadline ? (
-          <FadeIn className="flex flex-col items-center gap-5 pt-12 pb-10 text-center sm:pt-20 sm:pb-14">
-            <h2 className="font-cjk-title text-foreground text-[2.5rem] leading-[1.08] font-medium tracking-tight md:text-[3rem] lg:text-[3.5rem]">
+        {featured ? (
+          <FadeIn className="pb-10 text-center sm:pb-14">
+            <h2 className="font-cjk-title text-foreground text-[2.5rem] leading-[1.08] font-medium md:text-[3rem] lg:text-[3.5rem]">
               精选项目
             </h2>
-            <p className="text-foreground/65 max-w-[33ch] text-[18px] leading-[1.45] tracking-tight sm:text-[20px]">
-              从品牌视觉到{" "}
-              <span className="text-brand-strong font-medium">AI 内容</span>
-              ，记录我如何把概念推进成
-              <span className="whitespace-nowrap">可见的作品</span>。
-            </p>
           </FadeIn>
         ) : null}
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-7">
+        <div className="project-grid grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-7">
           {items.map((project, index) => (
             <ProjectCard
               key={project.slug}
@@ -56,7 +45,7 @@ export function Projects({
           ))}
         </div>
 
-        {viewMoreVisible ? (
+        {featured ? (
           <div className="mt-12 flex justify-center sm:mt-16">
             <Link
               href="/projects?scroll=top"
@@ -98,7 +87,7 @@ function ProjectCard({
         href={`/projects/${project.slug}?from=${source}`}
         scroll={true}
         data-project-card={project.slug}
-        className="project-card focus-ring border-foreground/8 bg-background flex h-full scroll-mt-32 cursor-pointer flex-col gap-4 rounded-3xl border p-3 text-left no-underline sm:p-3.5"
+        className="project-card focus-ring border-foreground/8 bg-background flex h-full scroll-mt-32 cursor-pointer flex-col rounded-3xl border p-3 text-left no-underline sm:p-3.5"
         aria-label={`查看${project.category}项目详情`}
       >
         <header className="flex items-center gap-2.5 px-1 pt-2">
@@ -108,14 +97,14 @@ function ProjectCard({
               aria-hidden="true"
             />
           </span>
-          <span className="text-brand-strong text-sm font-medium tracking-tight">
+          <span className="text-brand-strong text-sm font-medium">
             {project.iconLabel}
           </span>
         </header>
 
         <div
-          className="project-card__image ring-foreground/5 bg-foreground/5 relative w-full overflow-hidden rounded-2xl ring-1"
-          style={{ aspectRatio: project.coverRatio }}
+          className="project-card__image ring-foreground/5 bg-foreground/5 relative mt-4 aspect-(--cover-ratio) w-full overflow-hidden rounded-2xl ring-1 md:aspect-[4/3]"
+          style={{ "--cover-ratio": project.coverRatio } as CSSProperties}
         >
           <div className="project-card__image-inner">
             <Image
@@ -124,23 +113,21 @@ function ProjectCard({
               fill
               unoptimized
               sizes="(min-width: 1024px) 540px, (min-width: 768px) 45vw, 100vw"
-              className="object-cover"
+              className="object-contain"
               priority={index < 2}
             />
           </div>
         </div>
 
-        <div className="flex flex-col gap-2.5 px-1 pb-1">
-          <h3 className="text-foreground text-[20px] leading-[1.2] font-medium tracking-tight sm:text-[22px]">
-            <NoOrphanText text={project.title} />
-          </h3>
-          <p className="text-foreground/65 text-[14px] leading-normal tracking-tight sm:text-[15px]">
-            <NoOrphanText text={project.description} tailLength={5} />
-          </p>
-        </div>
+        <h3 className="text-foreground mt-4 px-1 text-[20px] leading-[27px] font-medium sm:text-[22px] sm:leading-[29px]">
+          <NoOrphanText text={project.title} />
+        </h3>
+        <p className="text-foreground/65 mt-2.5 px-1 pb-5 text-[15px] leading-6 text-balance">
+          <NoOrphanText text={project.description} tailLength={5} />
+        </p>
 
-        <p className="border-brand-line/60 text-foreground/50 mt-auto border-t px-1 pt-3 pb-2 text-[12px] tracking-tight">
-          {project.meta}
+        <p className="border-brand-line/60 text-foreground/65 mt-auto border-t px-1 pt-3 pb-2 text-[13px] leading-5">
+          {project.category}，{project.year}
         </p>
       </Link>
     </FadeIn>

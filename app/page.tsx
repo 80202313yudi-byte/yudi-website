@@ -15,9 +15,9 @@ export const metadata: Metadata = createMetadata({
 
 export default function HomePage(): ReactNode {
   return (
-    <main id="main-content" className="flex flex-1 flex-col gap-20 sm:gap-28">
+    <main id="main-content" tabIndex={-1} className="outline-none flex flex-1 flex-col gap-20 sm:gap-28">
       <Hero />
-      <Projects withHeadline viewMoreVisible source="home" />
+      <Projects source="home" />
       <ContactCard />
       <div className="h-12 sm:h-16" />
     </main>

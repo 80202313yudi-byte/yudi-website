@@ -107,9 +107,11 @@ body {
   overflow-wrap: normal;
 }
 
-:where(p, li, dd, figcaption) {
-  text-wrap: pretty;
-  overflow-wrap: break-word;
+@layer base {
+  :where(p, li, dd, figcaption) {
+    text-wrap: pretty;
+    overflow-wrap: break-word;
+  }
 }
 
 .skip-to-content {
@@ -137,43 +139,6 @@ body {
   outline-offset: 2px;
 }
 
-.rotating-text {
-  display: inline-flex;
-  flex-wrap: wrap;
-  position: relative;
-  white-space: pre-wrap;
-}
-
-.rotating-text-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.rotating-text-word {
-  display: inline-flex;
-}
-
-.rotating-text-lines {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-}
-
-.rotating-text-element {
-  display: inline-block;
-}
-
-.rotating-text-space {
-  white-space: pre;
-}
-
 .typewriter-cursor {
   animation: typewriter-cursor-blink 0.8s steps(1, end) infinite;
 }
@@ -198,50 +163,12 @@ body {
 
 .gradual-blur {
   position: absolute;
-  z-index: var(--gb-z-index, 10);
+  inset: auto 0 0;
   pointer-events: none;
   isolation: isolate;
   overflow: hidden;
-  transition: opacity var(--gb-duration, 0.3s) var(--gb-easing, ease-out);
 }
 
-.gradual-blur-page {
-  position: fixed;
-}
-
-.gradual-blur-top,
-.gradual-blur-bottom {
-  left: 0;
-  right: 0;
-  width: var(--gb-width, 100%);
-  height: var(--gb-height, 6rem);
-}
-
-.gradual-blur-top {
-  top: 0;
-}
-
-.gradual-blur-bottom {
-  bottom: 0;
-}
-
-.gradual-blur-left,
-.gradual-blur-right {
-  top: 0;
-  bottom: 0;
-  width: var(--gb-width, 6rem);
-  height: var(--gb-height, 100%);
-}
-
-.gradual-blur-left {
-  left: 0;
-}
-
-.gradual-blur-right {
-  right: 0;
-}
-
-.gradual-blur-inner,
 .gradual-blur-layer,
 .gradual-blur-fallback {
   position: absolute;
@@ -250,7 +177,6 @@ body {
 }
 
 .gradual-blur-layer {
-  opacity: var(--gb-layer-opacity, 0.7);
   -webkit-mask-image: var(--gb-mask);
   mask-image: var(--gb-mask);
   -webkit-backdrop-filter: blur(var(--gb-blur));
@@ -259,8 +185,11 @@ body {
 }
 
 .gradual-blur-fallback {
-  background: var(--gb-fallback);
-  opacity: var(--gb-fallback-opacity, 0.32);
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in srgb, var(--background) 92%, transparent)
+  );
 }
 
 @supports not (
@@ -272,10 +201,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gradual-blur {
-    transition: none;
-  }
-
   .gradual-blur-layer {
     display: none;
   }
@@ -415,6 +340,19 @@ html[data-theme-driver="transform"]::view-transition-old(theme-old) {
   }
 }
 
+/* Share header, cover, title, description and meta rows across each pair. */
+@media (min-width: 48rem) {
+  @supports (grid-template-rows: subgrid) {
+    .project-grid > div,
+    .project-grid .project-card {
+      display: grid;
+      grid-row: span 5;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+    }
+  }
+}
+
 .project-card {
   transform: translateY(0);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
@@ -512,10 +450,6 @@ html[data-theme-driver="transform"]::view-transition-old(theme-old) {
     max-height 420ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 320ms ease,
     transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.capability-card-summary {
-  color: color-mix(in srgb, var(--foreground) 48%, transparent);
 }
 
 .capability-card-button:hover .capability-card-summary,

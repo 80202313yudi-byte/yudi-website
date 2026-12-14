@@ -1,23 +1,16 @@
 "use client";
 
-import { Mesh, Program, Renderer, Transform, Triangle } from "ogl";
+import { Mesh, Program, Transform, Triangle } from "ogl";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useReducedMotion } from "@/lib/motion";
-import { supportsWebGL } from "@/lib/webgl";
+import { createRenderer, releaseRenderer } from "@/lib/webgl";
 
 export type ShaderFlowProps = {
-  className?: string;
   flowSpeed?: [number, number];
   iterations?: number;
   scale?: number;
   brightness?: number;
-  colorLowA?: [number, number, number];
-  colorHighA?: [number, number, number];
-  fadeRx?: number;
-  fadeRy?: number;
-  fadeCx?: number;
-  fadeCy?: number;
 };
 
 const VS = `attribute vec2 position;void main(){gl_Position=vec4(position,0.,1.);}`;
@@ -82,264 +75,159 @@ void main(){
   gl_FragColor=vec4(outColor,1.0);
 }`;
 
-const D = {
-  flowSpeed: [0.1, 0.2] as [number, number],
-  iterations: 14,
-  scale: 6,
-  brightness: 1,
-  colorLowA: [0.18, 0.2, 0.3] as [number, number, number],
-  colorHighA: [0.55, 0.38, 0.32] as [number, number, number],
-  fadeRx: 1.4,
-  fadeRy: 0.6,
-  fadeCx: 0.5,
-  fadeCy: 0.0,
-};
-
-function parseColor(input: string): [number, number, number] | null {
-  const s = input.trim();
-  if (s.startsWith("#")) {
-    let hex = s.slice(1);
-    if (hex.length === 3) {
-      hex = hex
-        .split("")
-        .map((c) => c + c)
-        .join("");
-    }
-    if (hex.length !== 6) return null;
-    const n = parseInt(hex, 16);
-    if (Number.isNaN(n)) return null;
-    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-  }
-  const m = s.match(/(\d+(?:\.\d+)?)/g);
-  if (!m || m.length < 3) return null;
-  return [Number(m[0]) / 255, Number(m[1]) / 255, Number(m[2]) / 255];
+function readBgColor(): number[] {
+  // The body's computed background resolves the site's light/dark CSS variable.
+  const channels = getComputedStyle(document.body).backgroundColor.match(
+    /[\d.]+/g
+  );
+  return channels?.slice(0, 3).map((value) => Number(value) / 255) ?? [1, 1, 1];
 }
 
-function readBgColor(el: HTMLElement): [number, number, number] {
-  const styles = getComputedStyle(el);
-  const varVal = styles.getPropertyValue("--background").trim();
-  const parsed = varVal ? parseColor(varVal) : null;
-  if (parsed) return parsed;
-  const probe = document.createElement("div");
-  probe.style.cssText =
-    "position:absolute;width:0;height:0;background:var(--background);";
-  el.appendChild(probe);
-  const raw = getComputedStyle(probe).backgroundColor;
-  el.removeChild(probe);
-  return parseColor(raw) ?? [1, 1, 1];
-}
-
-export function ShaderFlow(props: ShaderFlowProps): ReactNode {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const pr = useRef(props);
-  const prefersReducedMotion = useReducedMotion();
-  const [webglUnavailable, setWebglUnavailable] = useState(false);
+export function ShaderFlow({
+  scale = 6,
+  brightness = 1,
+  iterations = 14,
+  flowSpeed = [0.1, 0.2],
+}: ShaderFlowProps): ReactNode {
+  const ref = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  const [unavailable, setUnavailable] = useState(false);
+  const [speedX, speedY] = flowSpeed;
 
   useEffect(() => {
-    pr.current = props;
-  });
-
-  useEffect(() => {
-    if (prefersReducedMotion) return;
-
     const el = ref.current;
-    if (!el) return;
-    let effectActive = true;
-
-    const setStaticFallback = () => {
+    if (!el || reduced || unavailable) return;
+    let active = true;
+    const fallback = () => {
       queueMicrotask(() => {
-        if (!effectActive) return;
-        setWebglUnavailable(true);
+        if (active) setUnavailable(true);
       });
     };
 
-    if (!supportsWebGL()) {
-      setStaticFallback();
+    const renderer = createRenderer({
+      alpha: false,
+      dpr: Math.min(window.devicePixelRatio || 1, 1),
+    });
+    if (!renderer) {
+      fallback();
       return () => {
-        effectActive = false;
+        active = false;
       };
     }
 
-    let renderer: Renderer | null = null;
-    let gl: Renderer["gl"] | null = null;
-    let canvas: HTMLCanvasElement | null = null;
-    let raf = 0;
-    const cleanup: Array<() => void> = [];
-
-    const cleanupWebGL = (): void => {
-      cancelAnimationFrame(raf);
-      for (const fn of cleanup) fn();
-      if (canvas?.parentElement === el) el.removeChild(canvas);
-      gl?.getExtension("WEBGL_lose_context")?.loseContext();
-    };
-
+    const { gl } = renderer;
+    const scene = new Transform();
+    let program: Program;
     try {
-      renderer = new Renderer({
-        dpr: Math.min(window.devicePixelRatio || 1, 1),
-        alpha: false,
-        antialias: false,
-        powerPreference: "high-performance",
-      });
-      gl = renderer.gl;
-      canvas = gl.canvas as HTMLCanvasElement;
-      canvas.style.width = "100%";
-      canvas.style.height = "100%";
-      canvas.style.display = "block";
-      el.appendChild(canvas);
-
-      const geo = new Triangle(gl);
-      const p = new Program(gl, {
+      program = new Program(gl, {
         vertex: VS,
         fragment: FS,
         uniforms: {
           uT: { value: 0 },
           uR: { value: [1, 1] },
-          uV: { value: [...D.flowSpeed] },
-          uS: { value: D.scale },
+          uV: { value: [speedX, speedY] },
+          uS: { value: scale },
           uTw: { value: 50 },
           uDe: { value: 200 },
           uMs: { value: 2.5 },
-          uB: { value: D.brightness },
-          uIt: { value: D.iterations },
-          uColorLow: { value: [...D.colorLowA] },
-          uColorHigh: { value: [...D.colorHighA] },
-          uBgColor: { value: readBgColor(document.documentElement) },
-          uFadeShape: {
-            value: [D.fadeCx, D.fadeCy, D.fadeRx, D.fadeRy],
-          },
+          uB: { value: brightness },
+          uIt: { value: iterations },
+          uColorLow: { value: [0.18, 0.2, 0.3] },
+          uColorHigh: { value: [0.55, 0.38, 0.32] },
+          uBgColor: { value: readBgColor() },
+          uFadeShape: { value: [0.5, 0, 1.4, 0.6] },
         },
       });
-
-      if (!p.uniformLocations) {
+      if (!program.uniformLocations)
         throw new Error("ShaderFlow program failed to link.");
-      }
-
-      const mesh = new Mesh(gl, { geometry: geo, program: p });
-      const scene = new Transform();
-      mesh.setParent(scene);
-
-      const onResize = (): void => {
-        const w = el.clientWidth;
-        const h = el.clientHeight;
-        renderer?.setSize(w, h);
-        if (gl) {
-          p.uniforms.uR.value = [gl.drawingBufferWidth, gl.drawingBufferHeight];
-        }
-      };
-
-      onResize();
-      const ro = new ResizeObserver(onResize);
-      ro.observe(el);
-      cleanup.push(() => ro.disconnect());
-
-      let visible = true;
-      let onScreen = true;
-      const t0 = performance.now();
-
-      const onVisibility = (): void => {
-        visible = document.visibilityState === "visible";
-      };
-      document.addEventListener("visibilitychange", onVisibility);
-      cleanup.push(() =>
-        document.removeEventListener("visibilitychange", onVisibility)
-      );
-
-      const io = new IntersectionObserver(
-        (entries) => {
-          for (const e of entries) onScreen = e.isIntersecting;
-        },
-        { rootMargin: "100px" }
-      );
-      io.observe(el);
-      cleanup.push(() => io.disconnect());
-
-      const sync = (): void => {
-        const c = pr.current;
-        p.uniforms.uV.value = [...(c.flowSpeed ?? D.flowSpeed)];
-        p.uniforms.uS.value = c.scale ?? D.scale;
-        p.uniforms.uB.value = c.brightness ?? D.brightness;
-        p.uniforms.uIt.value = c.iterations ?? D.iterations;
-        p.uniforms.uColorLow.value = [...(c.colorLowA ?? D.colorLowA)];
-        p.uniforms.uColorHigh.value = [...(c.colorHighA ?? D.colorHighA)];
-        p.uniforms.uFadeShape.value = [
-          c.fadeCx ?? D.fadeCx,
-          c.fadeCy ?? D.fadeCy,
-          c.fadeRx ?? D.fadeRx,
-          c.fadeRy ?? D.fadeRy,
-        ];
-      };
-
-      const syncBg = (): void => {
-        p.uniforms.uBgColor.value = readBgColor(document.documentElement);
-
-        if (
-          document.documentElement.dataset.themeDriver === "transform" &&
-          visible &&
-          onScreen &&
-          renderer
-        ) {
-          sync();
-          renderer.render({ scene });
-        }
-      };
-      const themeObserver = new MutationObserver(syncBg);
-      themeObserver.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ["class", "data-theme"],
-      });
-      cleanup.push(() => themeObserver.disconnect());
-      syncBg();
-
-      let transitionPauseStartedAt: number | null = null;
-      let transitionPausedDuration = 0;
-
-      const tick = (now: number): void => {
-        const chromiumThemeTransition =
-          document.documentElement.dataset.themeDriver === "transform";
-
-        if (chromiumThemeTransition) {
-          transitionPauseStartedAt ??= now;
-          raf = requestAnimationFrame(tick);
-          return;
-        }
-
-        if (transitionPauseStartedAt !== null) {
-          transitionPausedDuration += now - transitionPauseStartedAt;
-          transitionPauseStartedAt = null;
-        }
-
-        if (visible && onScreen && renderer) {
-          p.uniforms.uT.value =
-            (now - t0 - transitionPausedDuration) / 1000;
-          sync();
-          renderer.render({ scene });
-        }
-        raf = requestAnimationFrame(tick);
-      };
-      raf = requestAnimationFrame(tick);
-      setWebglUnavailable(false);
-
-      return () => {
-        effectActive = false;
-        cleanupWebGL();
-      };
+      new Mesh(gl, { geometry: new Triangle(gl), program }).setParent(scene);
+      gl.canvas.style.display = "block";
+      el.appendChild(gl.canvas);
     } catch {
-      cleanupWebGL();
-      setStaticFallback();
+      releaseRenderer(renderer);
+      fallback();
       return () => {
-        effectActive = false;
+        active = false;
       };
     }
-  }, [prefersReducedMotion]);
 
-  const fallback = prefersReducedMotion || webglUnavailable;
+    let raf = 0;
+    let onScreen = false;
+    let previous: number | null = null;
+    const root = document.documentElement;
+    const resize = new ResizeObserver(() => {
+      renderer.setSize(el.clientWidth, el.clientHeight);
+      program.uniforms.uR.value = [
+        gl.drawingBufferWidth,
+        gl.drawingBufferHeight,
+      ];
+    });
+    resize.observe(el);
 
+    const tick = (now: number) => {
+      if (!active) return;
+      if (root.dataset.themeDriver !== "transform") {
+        program.uniforms.uT.value +=
+          previous === null ? 0 : (now - previous) / 1000;
+        renderer.render({ scene });
+      }
+      previous = now;
+      raf = requestAnimationFrame(tick);
+    };
+    const updatePlayback = () => {
+      if (active && onScreen && !document.hidden) {
+        if (!raf) raf = requestAnimationFrame(tick);
+      } else {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        previous = null;
+      }
+    };
+    const visibility = new IntersectionObserver(
+      (entries) => {
+        onScreen = entries.at(-1)?.isIntersecting ?? false;
+        updatePlayback();
+      },
+      { rootMargin: "100px" }
+    );
+    visibility.observe(el);
+
+    const theme = new MutationObserver(() => {
+      program.uniforms.uBgColor.value = readBgColor();
+      if (
+        onScreen &&
+        !document.hidden &&
+        root.dataset.themeDriver === "transform"
+      ) {
+        renderer.render({ scene });
+      }
+    });
+    theme.observe(root, {
+      attributes: true,
+      attributeFilter: ["class", "data-theme"],
+    });
+    document.addEventListener("visibilitychange", updatePlayback);
+    gl.canvas.addEventListener("webglcontextlost", fallback);
+
+    return () => {
+      active = false;
+      cancelAnimationFrame(raf);
+      resize.disconnect();
+      visibility.disconnect();
+      theme.disconnect();
+      document.removeEventListener("visibilitychange", updatePlayback);
+      gl.canvas.removeEventListener("webglcontextlost", fallback);
+      releaseRenderer(renderer);
+    };
+  }, [reduced, unavailable, brightness, iterations, scale, speedX, speedY]);
+
+  const fallback = reduced || unavailable;
   return (
     <div
       ref={ref}
       aria-hidden="true"
       data-webgl-fallback={fallback ? "" : undefined}
-      className={props.className ?? "absolute inset-0 h-full w-full grayscale"}
+      className="absolute inset-0 h-full w-full grayscale"
       style={
         fallback
           ? {

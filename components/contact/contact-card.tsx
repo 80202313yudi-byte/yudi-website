@@ -1,10 +1,10 @@
 import { Mail } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { ContactCardCtas } from "./contact-card-ctas";
+import { ContactCtas } from "./contact-ctas";
 import { FadeIn } from "@/components/ui/motion-primitives";
+import { CONTACT_EMAIL } from "@/lib/config";
 import { ShaderFlow } from "../shaders/shader-flow";
 
 const CARD_FADE_MASK =
@@ -27,25 +27,26 @@ export function ContactCard(): ReactNode {
               <ShaderFlow scale={3} brightness={3} />
             </div>
 
-            <div className="relative grid gap-8 p-6 sm:gap-10 sm:p-7 md:grid-cols-[1.2fr_1fr] md:items-stretch md:gap-6 md:p-6">
+            <div className="relative grid grid-cols-1 gap-8 px-3 py-6 min-[23rem]:px-5 min-[25rem]:px-6 sm:gap-10 sm:p-7 md:grid-cols-[1.2fr_1fr] md:items-stretch md:gap-6 md:p-6">
               <div className="flex flex-col gap-5">
-                <h2 className="font-cjk-title text-foreground text-[2.25rem] leading-[1.12] font-medium tracking-tight sm:text-[2.75rem] sm:leading-[1.08] lg:text-[3.25rem]">
+                <h2 className="font-cjk-title text-foreground text-[1.875rem] leading-[1.12] font-medium min-[23rem]:text-[2.25rem] sm:text-[2.75rem] sm:leading-[1.08] lg:text-[3.25rem]">
                   <span className="block whitespace-nowrap">一起</span>
                   <span className="block whitespace-nowrap">把想法做出来。</span>
                 </h2>
-                <p className="text-foreground/65 mb-6 max-w-[29ch] text-[18px] leading-[1.4] tracking-tight sm:text-[22px]">
-                  欢迎聊聊品牌视觉、
-                  <span className="text-brand-strong">AI 内容</span>
-                  、产品页面或任何
-                  <span className="whitespace-nowrap">值得被看见的创意</span>。
+                <p className="text-foreground/70 mb-1 max-w-[19em] text-[18px] leading-[29px] text-balance sm:text-[22px] sm:leading-[34px]">
+                  <span className="whitespace-nowrap">欢迎聊聊品牌视觉、</span>
+                  <span className="text-brand-strong whitespace-nowrap">AI 内容</span>、
+                  <span className="whitespace-nowrap">产品页面</span>
+                  <span className="whitespace-nowrap">或任何</span>
+                  <span className="whitespace-nowrap">值得被看见的创意。</span>
                 </p>
-                <ContactCardCtas />
+                <ContactCtas placement="card" />
               </div>
 
               <div className="border-foreground/8 bg-background flex flex-col items-center justify-center gap-6 rounded-[1.1rem] border p-6 sm:p-8">
                 <div className="flex items-center gap-3 opacity-75">
                   <SocialIcon
-                    href="mailto:80202313yudi@gmail.com"
+                    href={`mailto:${CONTACT_EMAIL}`}
                     label="电子邮件"
                     lucideIcon={Mail}
                   />
@@ -61,10 +62,10 @@ export function ContactCard(): ReactNode {
                   />
                 </div>
                 <div className="flex flex-col items-center gap-1 text-center">
-                  <p className="text-foreground/70 text-[13px] tracking-tight">
+                  <p className="text-foreground/75 text-[13px] leading-5">
                     2026 &copy; FISHDI
                   </p>
-                  <p className="text-foreground/45 text-[12px] tracking-tight">
+                  <p className="text-foreground/65 text-center text-[13px] leading-5 text-balance">
                     AI Visual Designer & Content Creator
                   </p>
                 </div>
@@ -103,31 +104,20 @@ function SocialIcon({
       width={14}
       height={14}
       aria-hidden="true"
-      className="max-h-[14px] max-w-[14px] object-contain dark:invert"
+      className="size-[14px] object-contain dark:invert"
     />
   ) : null;
 
-  if (isExternal) {
-    return (
-      <a
-        href={href}
-        aria-label={label}
-        className={className}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {icon}
-      </a>
-    );
-  }
-
   return (
-    <Link
+    <a
       href={href}
       aria-label={label}
+      title={label}
       className={className}
+      target={isExternal ? "_blank" : undefined}
+      rel={isExternal ? "noopener noreferrer" : undefined}
     >
       {icon}
-    </Link>
+    </a>
   );
 }

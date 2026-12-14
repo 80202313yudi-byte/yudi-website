@@ -10,8 +10,7 @@ type Entry = {
   company: string;
   role: string;
   period: string;
-  slug?: string;
-  brand?: string;
+  brand: string;
 };
 
 const ENTRIES: Entry[] = [
@@ -59,22 +58,19 @@ const ENTRIES: Entry[] = [
   },
 ];
 
-const COLLAPSED_COUNT = 2.5;
+const VISIBLE_COUNT = 2;
 const ROW_HEIGHT = 64;
 const ROW_GAP = 8;
 
 export function Experience(): ReactNode {
   const [open, setOpen] = useState(false);
   const prefersReducedMotion = useReducedMotion();
-  const collapsedHeight =
-    Math.floor(COLLAPSED_COUNT) * ROW_HEIGHT +
-    (Math.floor(COLLAPSED_COUNT) + 1) * ROW_GAP +
-    (COLLAPSED_COUNT % 1) * ROW_HEIGHT;
-  const hiddenCount = ENTRIES.length - Math.floor(COLLAPSED_COUNT);
+  const collapsedHeight = VISIBLE_COUNT * (ROW_HEIGHT + ROW_GAP) + 40;
+  const hiddenCount = ENTRIES.length - VISIBLE_COUNT;
 
   return (
     <div className="flex flex-col gap-3">
-      <h3 className="text-foreground text-[15px] font-semibold tracking-tight">
+      <h3 className="text-foreground text-[15px] font-semibold">
         创作经历
       </h3>
       <div
@@ -96,21 +92,22 @@ export function Experience(): ReactNode {
           style={{ overflow: "hidden" }}
         >
           <ul className="flex flex-col gap-2">
-            {ENTRIES.map((entry) => (
+            {ENTRIES.map((entry, index) => (
               <li
+                aria-hidden={!open && index >= VISIBLE_COUNT}
                 key={`${entry.company}-${entry.period}`}
                 className="bg-background border-foreground/5 flex items-center gap-4 rounded-3xl border p-2"
                 style={{ minHeight: ROW_HEIGHT }}
               >
                 <CompanyLogo entry={entry} />
                 <div className="flex min-w-0 flex-col">
-                  <span className="text-foreground text-[17px] font-semibold tracking-tight sm:text-[18px]">
+                  <span className="text-foreground text-[17px] font-semibold sm:text-[18px]">
                     {entry.company}
                   </span>
-                  <span className="text-foreground/65 mt-0.5 text-[14px] tracking-tight sm:text-[15px]">
+                  <span className="text-foreground/65 mt-0.5 text-[14px] sm:text-[15px]">
                     {entry.role}
-                    <span className="text-foreground/30 mx-2">•</span>
-                    <span className="whitespace-nowrap text-foreground/55">
+                    <span className="whitespace-nowrap">
+                      <span className="text-foreground/30 mx-2">•</span>
                       {entry.period}
                     </span>
                   </span>
@@ -148,7 +145,7 @@ export function Experience(): ReactNode {
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
-            className={`focus-ring text-foreground flex w-full cursor-pointer items-center justify-center gap-1.5 bg-transparent text-[15px] font-medium tracking-tight ${
+            className={`focus-ring text-foreground flex w-full cursor-pointer items-center justify-center gap-1.5 bg-transparent text-[15px] font-medium ${
               open
                 ? "relative mt-4"
                 : "absolute inset-x-0 bottom-0 z-10 py-3 sm:py-4"
@@ -177,23 +174,12 @@ function CompanyLogo({ entry }: { entry: Entry }): ReactNode {
       aria-hidden="true"
       style={{
         borderRadius: 14,
-        ...(entry.slug ? {} : { backgroundColor: entry.brand }),
+        backgroundColor: entry.brand,
       }}
     >
-      {entry.slug ? (
-        <img
-          src={`https://cdn.simpleicons.org/${entry.slug}`}
-          alt=""
-          width={24}
-          height={24}
-          className="h-6 w-6"
-          draggable={false}
-        />
-      ) : (
-        <span className="text-[18px] font-semibold tracking-tight text-white">
-          {initials}
-        </span>
-      )}
+      <span className="text-[18px] font-semibold tracking-tight text-white">
+        {initials}
+      </span>
     </span>
   );
 }

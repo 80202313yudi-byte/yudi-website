@@ -72,7 +72,7 @@ export default async function ProjectDetailPage({
   const galleryImages = [project.heroImage, ...project.detailImages];
 
   return (
-    <main id="main-content" className="flex flex-1 flex-col">
+    <main id="main-content" tabIndex={-1} className="outline-none flex flex-1 flex-col">
       <ProjectHeader project={project} galleryImages={galleryImages} />
       <ProjectDetails project={project} galleryImages={galleryImages} />
       <ProjectPager previous={previous} next={next} />
@@ -99,13 +99,13 @@ function ProjectHeader({
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(320px,0.55fr)] lg:items-end">
           <div className="flex flex-col gap-5">
-            <p className="text-brand-strong text-sm font-medium tracking-tight">
+            <p className="text-brand-strong text-sm font-medium">
               {project.iconLabel} / {project.year}
             </p>
-            <h1 className="font-cjk-title text-foreground text-[2.75rem] leading-[1.08] font-medium tracking-tight sm:text-[3.5rem] lg:text-[4.5rem]">
+            <h1 className="font-cjk-title text-foreground text-[2.375rem] leading-[2.8125rem] font-medium max-[21rem]:text-[2.125rem] sm:text-[3.5rem] sm:leading-[4rem] lg:text-[4.5rem] lg:leading-[5.0625rem]">
               <NoOrphanText text={project.title} />
             </h1>
-            <p className="text-foreground/65 max-w-[42rem] text-[17px] leading-[1.65] tracking-tight sm:text-[19px]">
+            <p className="text-foreground/65 max-w-[42rem] text-[17px] leading-[1.65] text-balance sm:text-[19px]">
               <NoOrphanText text={project.description} tailLength={5} />
             </p>
           </div>
@@ -130,7 +130,6 @@ function ProjectHeader({
         </div>
 
         <ProjectImageLightbox
-          image={project.heroImage}
           galleryImages={galleryImages}
           galleryIndex={0}
           priority
@@ -154,14 +153,14 @@ function ProjectDetails({
       <div className="grid gap-8 lg:grid-cols-[0.45fr_1fr] lg:gap-10">
         <FadeIn className="border-foreground/8 bg-background flex flex-col gap-5 rounded-3xl border p-5 shadow-sm sm:p-6">
           <div>
-            <p className="text-brand-strong text-sm font-medium tracking-tight">
+            <p className="text-brand-strong text-sm font-medium">
               Project Note
             </p>
-            <h2 className="text-foreground mt-2 text-[26px] leading-tight font-medium tracking-tight sm:text-[32px]">
+            <h2 className="text-foreground mt-2 text-[26px] leading-tight font-medium sm:text-[32px]">
               简短项目说明
             </h2>
           </div>
-          <p className="text-foreground/65 text-[15px] leading-[1.75] tracking-tight sm:text-[16px]">
+          <p className="text-foreground/65 text-[15px] leading-[1.75] sm:text-[16px]">
             <NoOrphanText
               text={project.summary ?? project.description}
               tailLength={5}
@@ -172,7 +171,7 @@ function ProjectDetails({
               {project.deliverables.map((item) => (
                 <li
                   key={item}
-                  className="border-brand-line bg-brand-soft text-brand-strong rounded-full border px-3 py-1.5 text-sm tracking-tight"
+                  className="border-brand-line bg-brand-soft text-brand-strong rounded-full border px-3 py-1.5 text-sm"
                 >
                   {item}
                 </li>
@@ -189,7 +188,6 @@ function ProjectDetails({
               className={index === 0 ? "md:col-span-2" : ""}
             >
               <ProjectImageLightbox
-                image={image}
                 galleryImages={galleryImages}
                 galleryIndex={index + 1}
                 large={index === 0}
@@ -217,10 +215,10 @@ function ProjectMetaItem({
         <Icon className="text-brand-strong h-4 w-4" aria-hidden="true" />
       </span>
       <div className="min-w-0">
-        <dt className="text-brand-strong text-[12px] tracking-tight">
+        <dt className="text-brand-strong text-[13px] leading-5">
           {label}
         </dt>
-        <dd className="text-foreground/80 mt-1 text-sm leading-snug tracking-tight">
+        <dd className="text-foreground/80 mt-1 text-sm leading-[22px]">
           {value}
         </dd>
       </div>
@@ -254,7 +252,7 @@ function ProjectPagerLink({
 }): ReactNode {
   if (!project) {
     return (
-      <div className="border-foreground/6 bg-foreground/[0.02] text-foreground/35 rounded-3xl border p-5 text-sm tracking-tight sm:p-6">
+      <div className="border-foreground/6 bg-foreground/[0.02] text-foreground/60 rounded-3xl border p-5 text-sm sm:p-6">
         {direction === "previous" ? "已经是第一个项目" : "已经是最后一个项目"}
       </div>
     );
@@ -268,7 +266,7 @@ function ProjectPagerLink({
       scroll={true}
       className="project-card focus-ring group border-foreground/8 bg-background flex min-h-34 flex-col justify-between rounded-3xl border p-5 no-underline shadow-sm sm:p-6"
     >
-      <span className="text-foreground/55 group-hover:text-brand-strong inline-flex items-center gap-2 text-sm font-medium tracking-tight transition-colors">
+      <span className="text-foreground/65 group-hover:text-brand-strong inline-flex items-center gap-2 text-sm font-medium transition-colors">
         {isPrevious ? (
           <ArrowLeft
             className="h-4 w-4 transition-transform duration-300 group-hover:-translate-x-0.5"
@@ -283,7 +281,7 @@ function ProjectPagerLink({
           />
         ) : null}
       </span>
-      <span className="text-foreground mt-5 text-[20px] leading-tight font-medium tracking-tight sm:text-[22px]">
+      <span className="text-foreground mt-5 text-[20px] leading-[27px] font-medium sm:text-[22px] sm:leading-[29px]">
         <NoOrphanText text={project.category} />
       </span>
     </Link>

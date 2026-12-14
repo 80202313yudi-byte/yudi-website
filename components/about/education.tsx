@@ -4,7 +4,6 @@ type Entry = {
   school: string;
   degree: string;
   period: string;
-  slug?: string;
 };
 
 const ENTRIES: Entry[] = [
@@ -30,7 +29,7 @@ const ROW_HEIGHT = 64;
 export function Education(): ReactNode {
   return (
     <div className="flex flex-col gap-3">
-      <h3 className="text-foreground text-[15px] font-semibold tracking-tight">
+      <h3 className="text-foreground text-[15px] font-semibold">
         学习路径
       </h3>
       <div className="border-foreground/5 bg-foreground/2 dark:bg-foreground/5 relative rounded-4xl border p-2 sm:p-4">
@@ -43,16 +42,16 @@ export function Education(): ReactNode {
             >
               <SchoolLogo entry={entry} />
               <div className="flex min-w-0 flex-col">
-                <span className="text-foreground text-[17px] font-semibold tracking-tight sm:text-[18px]">
+                <span className="text-foreground text-[17px] font-semibold sm:text-[18px]">
                   {entry.school}
                 </span>
-                  <span className="text-foreground/65 mt-0.5 text-[14px] tracking-tight sm:text-[15px]">
-                    {entry.degree}
-                    <span className="text-foreground/30 mx-2">•</span>
-                    <span className="whitespace-nowrap text-foreground/55">
-                      {entry.period}
-                    </span>
+                <span className="text-foreground/65 mt-0.5 flex flex-col text-sm leading-[22px] sm:flex-row sm:flex-wrap sm:items-baseline sm:text-[15px]">
+                  <span className="text-balance">{entry.degree}</span>
+                  <span className="whitespace-nowrap">
+                    <span className="text-foreground/30 mx-2 hidden sm:inline">•</span>
+                    {entry.period}
                   </span>
+                </span>
               </div>
             </li>
           ))}
@@ -70,20 +69,9 @@ function SchoolLogo({ entry }: { entry: Entry }): ReactNode {
       aria-hidden="true"
       style={{ borderRadius: 14 }}
     >
-      {entry.slug ? (
-        <img
-          src={`https://cdn.simpleicons.org/${entry.slug}`}
-          alt=""
-          width={24}
-          height={24}
-          className="h-6 w-6"
-          draggable={false}
-        />
-      ) : (
-        <span className="text-foreground/60 text-[18px] font-semibold tracking-tight">
-          {initials}
-        </span>
-      )}
+      <span className="text-foreground/60 text-[18px] font-semibold tracking-tight">
+        {initials}
+      </span>
     </span>
   );
 }
